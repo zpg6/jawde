@@ -5,97 +5,132 @@
 <title>Claude</title>
 <style>
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .opacity-0 { opacity: 0; position: absolute; }
   body { margin: 0; font: 15px system-ui; display: flex; height: 100vh; }
   nav { width: 220px; border-right: 1px solid #ccc; padding: 8px; overflow: auto; }
-  main { flex: 1; display: flex; flex-direction: column; padding: 8px 24px; overflow: auto; }
-  .transcript { flex: 1; }
+  main { flex: 1; display: flex; flex-direction: column; padding: 8px 24px; min-width: 0; }
+  #scroller { flex: 1; overflow: auto; position: relative; }
   .hidden { display: none; }
   fieldset { border: 1px solid #ccc; border-radius: 12px; }
   [contenteditable] { min-height: 40px; outline: 1px dashed #aaa; }
 </style>
 </head>
 <body>
-<!-- A stand-in for claude.ai, shaped like its markup: turns, hidden per-message headings,
-     data-is-streaming, deferred action bars, a ProseMirror composer and a sidebar. -->
-<div id="root" style="display:contents">
-  <nav aria-label="Sidebar">
-    <a href="/new" data-testid="new-chat-trigger">New chat</a>
-    <a href="/projects">Projects</a>
-    <h2>Starred</h2>
-    <h2>Recents</h2>
-    <ul>
-      <li><a href="/chat/c1">Trip plan</a></li>
-      <li><a href="/chat/c2">Soup recipe</a></li>
-    </ul>
-  </nav>
-  <main>
-    <div data-testid="page-header"></div>
-    <div class="transcript"></div>
-    <fieldset>
-      <div class="ProseMirror" contenteditable="true" role="textbox" data-testid="chat-input" aria-label="Write your prompt to Claude"></div>
-      <button type="button" aria-label="Send message" data-testid="send-button" disabled>Send</button>
-      <button type="button" aria-label="Use voice mode">Voice</button>
-    </fieldset>
-  </main>
-</div>
+<!-- A stand-in for claude.ai as of December 2026: a virtualized role=feed of role=article rows,
+     hidden per-message h2s, data-is-streaming, claude.ai's own status region, a tiptap composer
+     with a hidden duplicate, chat-input-send, Dictate and Stop response buttons, and a sidebar.
+     Query flags: bare (no hidden h2s), late (h2s arrive late), nostatus, nodictation,
+     latenav (URL changes after Claude starts), earlynav (URL changes well before Claude starts),
+     stalestatus (claude.ai's status stuck on old text), editbox (an edit box above the composer),
+     virtual (long chat, only nearby rows mounted),
+     speed=<ms per streamed chunk>. -->
+<nav aria-label="Sidebar">
+  <a href="/new" data-testid="new-chat-trigger">New chat</a>
+  <a href="/projects">Projects</a>
+  <a href="/recents">Chats</a>
+  <h2>Recents</h2>
+  <ul><li><a href="/chat/c1">Trip plan</a></li><li><a href="/chat/c2">Soup recipe</a></li></ul>
+</nav>
+<main>
+  <div data-testid="page-header"></div>
+  <div id="scroller"><div id="page"></div></div>
+  <div role="status" class="sr-only" id="native-status"></div>
+  <fieldset class="opacity-0" aria-hidden="true"><div class="tiptap ProseMirror" contenteditable="true" role="textbox" data-testid="chat-input"></div></fieldset>
+  <fieldset id="composer">
+    <div class="tiptap ProseMirror" contenteditable="true" role="textbox" data-testid="chat-input" aria-label="Write your prompt to Claude" enterkeyhint="send"></div>
+    <button type="submit" aria-label="Send message" data-testid="chat-input-send" disabled>Send</button>
+    <button type="button" aria-label="Microphone settings">Mic settings</button>
+    <button type="button" data-testid="voice-mode-button" aria-label="Use voice mode">Voice</button>
+  </fieldset>
+</main>
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
-  const bare = q.has('bare');           // no claude.ai hidden headings
-  const dictation = q.has('dictation'); // a dictation button exists
-  const transcript = document.querySelector('.transcript');
+  const flag = (k) => q.has(k);
   const header = document.querySelector('[data-testid="page-header"]');
-  const input = document.querySelector('[data-testid="chat-input"]');
-  const send = document.querySelector('[data-testid="send-button"]');
-  const fieldset = document.querySelector('fieldset');
-  let stop = null;
-  let timer = null;
+  const scroller = document.getElementById('scroller');
+  const pageBox = document.getElementById('page');
+  const status = document.getElementById('native-status');
+  const fieldset = document.getElementById('composer');
+  const input = fieldset.querySelector('[data-testid="chat-input"]');
+  let send = fieldset.querySelector('[data-testid="chat-input-send"]');
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const ROW = 220;
 
-  if (dictation) {
-    const b = el('<button type="button" aria-label="Start dictation">Mic</button>');
+  if (!flag('nodictation')) {
+    const b = el('<button type="button" aria-label="Dictate">Dictate</button>');
     b.onclick = () => {
-      const on = b.getAttribute('aria-label') === 'Start dictation';
-      b.setAttribute('aria-label', on ? 'Stop dictation' : 'Start dictation');
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', String(on));
       if (!on) { input.textContent += 'dictated words'; input.dispatchEvent(new Event('input')); }
     };
-    fieldset.append(b);
+    fieldset.insertBefore(b, fieldset.querySelector('[aria-label="Microphone settings"]'));
   }
 
-  function userTurn(text) {
-    return el(`<div data-test-render-count="1">
-      ${bare ? '' : `<h2 class="sr-only">You said: ${text.slice(0, 40)}</h2>`}
-      <div data-testid="user-message"><p>${text}</p></div></div>`);
+  // The conversation as data; the feed renders it, all of it or a window of it.
+  let turns = [];
+  let streaming = null; // { i, chunks, timer }
+
+  function rowHtml(t, i) {
+    const n = i + 1, of = turns.length;
+    const h2 = flag('bare') || (flag('late') && t.fresh) ? '' :
+      `<h2 class="sr-only">${t.user ? 'You said: ' + t.text.slice(0, 40) : 'Claude responded: ' + t.text.replace(/<[^>]+>/g, ' ').trim().slice(0, 30)}</h2>`;
+    const live = streaming && streaming.i === i;
+    const body = t.user
+      ? `<div data-testid="user-message"><p>${t.text}</p></div>`
+      : `<div data-testid="assistant-message" data-is-streaming="${live}">
+           <button type="button">Thought process</button><div class="hidden"><p>secret thinking</p></div>
+           <div class="flex flex-col" data-reply-words="true"><div class="font-claude-response">${t.text}</div></div>
+           <button class="sr-only">Show message actions</button></div>`;
+    return `<div data-testid="transcript-row" data-index="${i}" style="${flag('virtual') ? `position:absolute;top:${i * ROW}px;height:${ROW}px;left:0;right:0` : ''}">
+      <div role="article" tabindex="0" aria-posinset="${n}" aria-setsize="${of}" aria-label="${live ? 'Currently streaming message' : `Message ${n} of ${of}`}">${h2}${body}</div></div>`;
   }
-  function claudeTurn(html, streaming) {
-    return el(`<div data-test-render-count="1"><div data-testid="assistant-message" data-is-streaming="${streaming}">
-      ${bare ? '' : '<h2 class="sr-only">Claude responded: reply</h2>'}
-      <button type="button">Thought process</button>
-      <div class="hidden"><p>secret thinking</p></div>
-      <div class="font-claude-response">${html}</div>
-      <div data-testid="message-actions" data-deferred=""><button class="sr-only">Show message actions</button>
-        <button data-testid="action-bar-copy" aria-label="Copy">Copy</button></div>
-    </div></div>`);
+
+  function renderFeed() {
+    let feed = pageBox.querySelector('[role="feed"]');
+    if (!feed) return;
+    let from = 0, to = turns.length;
+    if (flag('virtual')) {
+      feed.style.height = `${turns.length * ROW}px`;
+      from = Math.max(0, Math.floor(scroller.scrollTop / ROW) - 1);
+      to = Math.min(turns.length, Math.ceil((scroller.scrollTop + scroller.clientHeight) / ROW) + 1);
+    }
+    feed.innerHTML = turns.slice(from, to).map((t, k) => rowHtml(t, from + k)).join('');
   }
+  scroller.addEventListener('scroll', () => flag('virtual') && renderFeed());
 
   function render() {
     const p = location.pathname;
-    transcript.replaceChildren();
     header.textContent = '';
     document.title = 'Claude';
-    if (p === '/chat/c1') {
-      header.textContent = 'Trip plan';
-      document.title = 'Trip plan - Claude';
-      transcript.append(
-        userTurn('Plan a weekend trip to Boston.'),
-        claudeTurn('<p>Here is a plan.</p><h1>Saturday</h1><p>Walk the Freedom Trail.</p><pre><code>pack: shoes</code><button>Copy</button></pre>', false),
-        userTurn('Make it cheaper.'),
-        claudeTurn('<p>Cheaper plan: take the bus.</p><h2>Sunday</h2><p>Free museums.</p>', false));
+    turns = [];
+    pageBox.replaceChildren();
+    if (p.startsWith('/chat/')) {
+      pageBox.append(el('<div data-testid="transcript-list" role="feed" aria-label="Chat messages" style="position:relative"></div>'));
+      if (p === '/chat/c1') {
+        header.textContent = 'Trip plan';
+        document.title = 'Trip plan - Claude';
+        turns = [
+          { user: true, text: 'Plan a weekend trip to Boston.' },
+          { user: false, text: '<p>Here is a plan.</p><h1>Saturday</h1><p>Walk the Freedom Trail.</p><pre><code>pack: shoes</code><button>Copy</button></pre>' },
+          { user: true, text: 'Make it cheaper.' },
+          { user: false, text: '<p>Cheaper plan: take the bus.</p><h2>Sunday</h2><p>Free museums.</p>' },
+        ];
+        if (flag('virtual')) for (let i = 0; i < 16; i++) turns.push({ user: i % 2 === 0, text: i % 2 ? `<p>Answer ${i}.</p>` : `Question ${i}.` });
+      } else if (p === '/chat/c3') {
+        header.textContent = 'Tomato care';
+        turns = [{ user: true, text: 'Why are my tomatoes splitting?' }, { user: false, text: '<p>Uneven watering.</p>' }];
+      }
+      if (flag('editbox')) pageBox.prepend(el('<div class="ProseMirror" contenteditable="true" data-testid="edit-box">old message</div>'));
+      renderFeed();
+      if (flag('virtual')) scroller.scrollTop = scroller.scrollHeight;
     } else if (p.startsWith('/project/')) {
       document.title = 'Garden - Claude';
-      transcript.append(el('<div><h1>Garden</h1><a href="/chat/c3">Tomato care</a></div>'));
+      pageBox.append(el('<div><h1>Garden</h1><a href="/chat/c3">Tomato care</a></div>'));
     } else if (p === '/projects') {
-      transcript.append(el('<div><h1>Projects</h1><a href="/project/p1">Garden</a><a href="/project/p2">Taxes</a></div>'));
+      pageBox.append(el('<div><h1>Projects</h1><a href="/project/p1">Garden</a> <a href="/project/p2">Taxes</a></div>'));
+    } else if (p === '/recents') {
+      pageBox.append(el('<div><h1>Chats</h1><a href="/chat/c1">Trip plan</a> <a href="/chat/c2">Soup recipe</a></div>'));
     }
   }
 
@@ -112,39 +147,54 @@
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
   send.addEventListener('click', submit);
 
+  if (flag('stalestatus')) status.textContent = 'Claude is responding';
+  let quiet = flag('nostatus') || flag('stalestatus');
+  window.__quiet = () => { quiet = true; }; // claude.ai stops updating its status mid-session
   const REPLY = ['Sure.', ' Here is', ' a short', ' answer.', '<h1>Details</h1>', '<p>Point one.</p>'];
   function submit() {
     const text = input.textContent.trim();
-    if (!text || stop) return;
+    if (!text || streaming) return;
     input.textContent = '';
     send.disabled = true;
-    if (location.pathname === '/new' || location.pathname === '/') { history.pushState({}, '', '/chat/new1'); header.textContent = 'New one'; }
-    transcript.append(userTurn(text));
-    const turn = claudeTurn('', true);
-    transcript.append(turn);
-    const box = turn.querySelector('.font-claude-response');
-    stop = el('<button type="button" aria-label="Stop response">Stop</button>');
+    const startsChat = !location.pathname.startsWith('/chat/');
+    const go = () => {
+      history.pushState({}, '', startsChat ? '/chat/new1' : location.pathname);
+      if (startsChat) {
+        header.textContent = 'New one';
+        document.title = 'New one - Claude';
+        pageBox.replaceChildren(el('<div data-testid="transcript-list" role="feed" aria-label="Chat messages" style="position:relative"></div>'));
+        renderFeed();
+      }
+    };
+    if (startsChat && !flag('latenav')) go();
+    if (flag('earlynav')) setTimeout(start, 600); else start();
+    function start() {
+    turns.push({ user: true, text, fresh: true }, { user: false, text: '', fresh: true });
+    streaming = { i: turns.length - 1 };
+    if (!pageBox.querySelector('[role="feed"]')) pageBox.replaceChildren(el('<div data-testid="transcript-list" role="feed" aria-label="Chat messages" style="position:relative"></div>'));
+    renderFeed();
+    if (flag('late')) setTimeout(() => { turns.forEach((t) => { t.fresh = false; }); renderFeed(); }, 500);
+    if (!quiet) status.textContent = 'Claude is responding';
+    const stop = el('<button type="button" aria-label="Stop response">Stop</button>');
     send.replaceWith(stop);
     stop.onclick = finish;
+    if (startsChat && flag('latenav')) setTimeout(go, 300);
     let i = 0;
-    const speed = +(q.get('speed') || 150);
-    timer = setInterval(() => {
-      if (i < REPLY.length) { box.innerHTML += REPLY[i++]; return; }
+    streaming.timer = setInterval(() => {
+      if (i < REPLY.length) { turns[streaming.i].text += REPLY[i++]; renderFeed(); return; }
       finish();
-    }, speed);
+    }, +(q.get('speed') || 150));
+    }
     function finish() {
-      clearInterval(timer);
-      turn.querySelector('[data-is-streaming]').setAttribute('data-is-streaming', 'false');
-      stop.replaceWith(send);
-      stop = null;
+      clearInterval(streaming.timer);
+      streaming = null;
+      renderFeed();
+      if (!quiet) status.textContent = 'Claude finished the response';
+      document.querySelector('[aria-label="Stop response"]').replaceWith(send);
     }
   }
 
-  // Re-render the whole transcript the way a virtual list would, to prove headings rebind.
-  window.__rerender = () => {
-    const kids = [...transcript.children].map((n) => n.cloneNode(true));
-    transcript.replaceChildren(...kids);
-  };
+  window.__rerender = renderFeed;
   render();
 })();
 </script>

@@ -3,70 +3,70 @@
   width: 1px !important;
   height: 1px !important;
   margin: -1px !important;
-  padding: 0 !important;
   overflow: hidden !important;
   clip: rect(0 0 0 0) !important;
   white-space: nowrap !important;
-  border: 0 !important;
 }
 
-.jawde-measure {
-  position: fixed;
-  left: -10000px;
-  top: 0;
-  width: 800px;
-  white-space: normal;
+/* One accent ties the helper's strip to the message JAWS was sent to.
+   claude.ai's own accent is clay orange, so this is violet. */
+#jawde-root { --jawde-a: #6d28d9; --jawde-bg: #fff; --jawde-fg: #1a1a1a; --jawde-mut: #57534e; }
+@media (prefers-color-scheme: dark) {
+  #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5f5f4; --jawde-mut: #c7c2bc; }
 }
+html.dark #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5f5f4; --jawde-mut: #c7c2bc; }
 
-/* The message JAWS is on, outlined so a sighted helper can follow along. */
+/* A mid violet reads on both of claude.ai's themes, whatever the OS theme is. */
 .jawde-current {
-  outline: 3px solid #d97706 !important;
-  outline-offset: 6px;
+  outline: 3px solid #8b5cf6 !important;
+  outline-offset: 2px;
   border-radius: 4px;
+  scroll-margin-top: 6rem;
 }
 
-#jawde-panel {
+/* The strip sits in the empty middle of claude.ai's header: title to its left, Share to its right. */
+#jawde-strip {
   position: fixed;
   z-index: 2147483000;
-  left: 12px;
-  bottom: 12px;
-  width: 210px;
-  max-height: calc(100vh - 24px);
-  overflow: auto;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(36rem, calc(100vw - 22rem));
   box-sizing: border-box;
-  padding: 8px;
-  font: 13px/1.3 system-ui, sans-serif;
-  color: #111;
-  background: #fffbeb;
-  border: 2px solid #b45309;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  font: 14px/1.35 system-ui, sans-serif;
+  color: var(--jawde-fg);
+  background: var(--jawde-bg);
+  border: 2px solid var(--jawde-a);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
 }
-#jawde-panel .jawde-bar { display: flex; align-items: center; justify-content: space-between; }
-#jawde-panel h1 { margin: 0; font-size: 15px; font-weight: 700; }
-#jawde-panel button,
-#jawde-dialog button {
+#jawde-strip b { font-size: 12px; letter-spacing: 0.04em; color: var(--jawde-a); }
+#jawde-strip .jawde-line { min-width: 0; }
+#jawde-strip .jawde-key { display: block; font: 600 12px ui-monospace, monospace; color: var(--jawde-mut); }
+#jawde-strip .jawde-key:empty { display: none; }
+#jawde-strip .jawde-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#jawde-strip button {
   font: inherit;
-  color: #111;
-  background: #fff;
-  border: 1px solid #b45309;
-  border-radius: 4px;
-  padding: 3px 6px;
+  color: var(--jawde-fg);
+  background: transparent;
+  border: 1px solid var(--jawde-a);
+  border-radius: 6px;
+  padding: 2px 8px;
   cursor: pointer;
 }
-#jawde-panel .jawde-buttons { display: grid; gap: 3px; margin: 6px 0; }
-#jawde-panel .jawde-buttons button { display: flex; justify-content: space-between; gap: 6px; text-align: left; }
-#jawde-panel kbd { font: 11px ui-monospace, monospace; color: #78350f; }
-#jawde-panel .jawde-toggles { display: grid; gap: 2px; }
-#jawde-panel button:focus-visible,
-#jawde-panel input:focus-visible,
-#jawde-dialog :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 1px; }
+#jawde-strip .jawde-legend { display: none; grid-column: 1 / -1; margin: 4px 0 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--jawde-a); }
+#jawde-strip.jawde-open .jawde-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+#jawde-strip kbd { display: inline-block; min-width: 7em; font: 12px ui-monospace, monospace; color: var(--jawde-mut); }
 
-/* Collapsed for the helper's eyes only: the buttons stay in the page for JAWS. */
-#jawde-panel.jawde-closed { width: auto; }
-#jawde-panel.jawde-closed .jawde-buttons,
-#jawde-panel.jawde-closed .jawde-toggles {
-  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0);
+/* 200 to 400 % zoom: claude.ai drops its sidebar, so the strip spans the width under the header. */
+@media (max-width: 760px) {
+  #jawde-strip { top: 52px; left: 8px; right: 8px; translate: none; width: auto; }
+  #jawde-strip.jawde-open .jawde-legend { grid-template-columns: 1fr; }
 }
 
 #jawde-dialog {
@@ -76,7 +76,7 @@
   font: 15px/1.45 system-ui, sans-serif;
   color: #111;
   background: #fff;
-  border: 2px solid #b45309;
+  border: 2px solid #6d28d9;
   border-radius: 10px;
 }
 #jawde-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
@@ -86,5 +86,12 @@
 #jawde-dialog li { margin: 3px 0; }
 #jawde-dialog a { color: #1d4ed8; }
 #jawde-dialog .jawde-note { color: #555; }
-#jawde-dialog input[type="search"] { font: inherit; padding: 3px 6px; margin: 0 8px 8px 0; border: 1px solid #888; border-radius: 4px; }
-#jawde-dialog .jawde-close { display: block; margin-top: 8px; }
+#jawde-dialog input[type="search"] { font: inherit; padding: 3px 6px; margin: 0 0 8px; border: 1px solid #888; border-radius: 4px; }
+#jawde-dialog button { font: inherit; color: #111; background: #fff; border: 1px solid #6d28d9; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+#jawde-dialog :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 1px; }
+
+@media (forced-colors: active) {
+  #jawde-strip, #jawde-dialog { border-color: Highlight; box-shadow: none; }
+  #jawde-strip b, #jawde-strip kbd, #jawde-strip .jawde-key { color: CanvasText; }
+  .jawde-current { outline-color: Highlight !important; }
+}

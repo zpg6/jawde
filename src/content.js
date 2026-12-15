@@ -1,309 +1,254 @@
 // JAWDE: makes claude.ai simple to drive with the JAWS screen reader.
-// Adds one heading per message, a short set of Alt+Shift keys, spoken status
-// while Claude replies, and plain lists of chats and projects.
+// Eight Alt+Shift keys, a short word when something changes, and plain lists of chats and projects.
+// JAWDE never moves focus on its own: only a key she pressed does.
 (() => {
   'use strict';
   if (document.getElementById('jawde-root')) return;
 
   // claude.ai markup changes often. Every page hook lives here so a fix is one line.
   const SEL = {
+    feed: '[role="feed"]',
+    article: '[role="feed"] [role="article"]',
     user: '[data-testid="user-message"]',
-    // A reply turn, else its text block. The outermost match wins, so one turn is one message.
-    claude: '[data-testid="assistant-message"], div[data-is-streaming], .font-claude-response, .font-claude-message',
-    // The reply text without claude.ai's hidden heading or the thinking toggle.
-    claudeText: '.font-claude-response, .font-claude-message',
-    streaming: '[data-is-streaming="true"]',
-    // claude.ai's own hidden heading on each message, reused so JAWS does not hear two.
-    nativeHeading: /^(you said|claude (responded|said))\b/i,
+    reply: '[data-testid="assistant-message"], div[data-is-streaming]',
+    replyText: '[data-reply-words="true"], .font-claude-response, .font-claude-message',
+    streaming: '[data-is-streaming="true"], [role="article"][aria-label="Currently streaming message"]',
+    // Lists are tried in order, so the first entry wins over an edit box earlier in the page.
+    composer: ['[data-testid="chat-input"]', 'div.ProseMirror[contenteditable="true"]', '[contenteditable="true"][aria-label*="prompt" i]', 'main textarea'],
+    stop: ['[data-testid="stop-button"]', 'button[aria-label="Stop response" i]', 'button[aria-label="Stop" i]'],
+    dictate: ['button[aria-label="Dictate" i]', 'button[aria-label*="dictat" i]'],
     title: '[data-testid="page-header"]',
-    composer: [
-      '[data-testid="chat-input"]',
-      'div.ProseMirror[contenteditable="true"]',
-      '[contenteditable="true"][aria-label*="prompt" i]',
-      '[data-testid="chat-input"]',
-      'fieldset [contenteditable="true"]',
-      'main [contenteditable="true"]',
-      'main textarea',
-    ],
-    // Per-message toolbars and promos that crowd the virtual cursor. Simple mode makes them inert.
-    clutter: [
-      '[data-testid="action-bar-copy"]',
-      '[data-testid="action-bar-retry"]',
-      '[data-testid="message-actions"]',
-    ],
+    heading: 'h2, [role="heading"]',
   };
-  const TESTID = { send: 'send-button', stop: 'stop-button', dictate: 'dictation-button' };
-  const LABEL = {
-    send: [/^send( message)?$/i],
-    stop: [/^stop( response| generating| claude)?$/i],
-    dictate: [/dictat/i, /speech to text/i, /^(start|stop) (recording|voice input)/i],
-  };
+  // claude.ai's own spoken status. While it talks, JAWDE stays quiet.
+  const NATIVE = { responding: /claude is responding/i, finished: /claude finished/i };
 
   const KEYS = new Map(globalThis.JAWDE_KEYS.map((k) => [k.code, k]));
-  const SETTINGS_KEY = 'jawde:settings';
-  const settings = Object.assign({ autoRead: true, simple: true, panelOpen: true },
-    JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
-  const save = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-
-  const ours = (n) => !!n.closest?.('#jawde-root, .jawde-msg-h, #jawde-dialog');
-  const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
+  const ours = (n) => !!n.closest?.('#jawde-root, #jawde-dialog');
+  const shown = (el) => el.isConnected && !el.closest('[aria-hidden="true"], [inert]')
+    && (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : el.getClientRects().length > 0);
+  const find = (sels) => {
+    for (const sel of [].concat(sels)) {
+      const el = [...document.querySelectorAll(sel)].find((x) => !ours(x) && shown(x));
+      if (el) return el;
+    }
+    return null;
+  };
   const h = (tag, { attrs = {}, ...props } = {}, ...kids) => {
     const el = Object.assign(document.createElement(tag), props);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     el.append(...kids);
     return el;
   };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- speech ----------
-  const polite = h('div', { className: 'jawde-sr', attrs: { 'aria-live': 'polite', 'aria-atomic': 'true', role: 'status' } });
-  const assertive = h('div', { className: 'jawde-sr', attrs: { 'aria-live': 'assertive', 'aria-atomic': 'true' } });
-  const log = h('ol', { id: 'jawde-log', hidden: true });
-  let speakTimer;
-  function say(text, urgent = false) {
-    const region = urgent ? assertive : polite;
-    polite.textContent = assertive.textContent = '';
-    clearTimeout(speakTimer);
-    // JAWS only speaks a live region when its text changes after it is in the page.
-    speakTimer = setTimeout(() => { region.textContent = text; }, 60);
-    log.append(h('li', { textContent: text }));
-    while (log.childElementCount > 50) log.firstElementChild.remove();
+  // One live region, present from page load: JAWS only speaks regions it already knows.
+  const live = h('div', { id: 'jawde-live', className: 'jawde-sr', attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } });
+  const said = h('span', { className: 'jawde-said' });
+  const pressed = h('span', { className: 'jawde-key' });
+  let token = 0;
+  let held = null;
+  function say(text) {
+    said.textContent = text;
+    // A modal list or a claude.ai menu hides everything else from JAWS; speak where she can hear it.
+    const region = dialog.open ? dialogStatus : live;
+    if (region === live && root.closest('[aria-hidden="true"]')) { held = text; return; }
+    const t = ++token;
+    region.textContent = '';
+    setTimeout(() => { if (t === token) region.textContent = text; }, 50);
+    // Clear later so reading from the top of the page never finds old words.
+    if (region === live) setTimeout(() => { if (t === token) live.textContent = ''; }, 6000);
   }
 
-  // ---------- page reading ----------
-  function messages() {
-    const all = [...document.querySelectorAll(`${SEL.user}, ${SEL.claude}`)].filter((el) => !ours(el));
-    return all
-      .filter((el) => !all.some((o) => o !== el && o.contains(el)))
-      .map((el) => ({ el, claude: el.matches(SEL.claude) || !!el.querySelector(SEL.claude) }));
+  // ---------- the page ----------
+  const outermost = (els, sel) => els.filter((el) => !el.parentElement?.closest(sel));
+  function units() {
+    const arts = [...document.querySelectorAll(SEL.article)];
+    const els = arts.length ? arts
+      : outermost([...document.querySelectorAll(`${SEL.user}, ${SEL.reply}`)].filter((el) => !ours(el)), `${SEL.user}, ${SEL.reply}`);
+    return els.map((el) => ({ el, reply: el.matches(SEL.reply) || !!el.querySelector(SEL.reply) }));
   }
-  const busy = () => !!document.querySelector(SEL.streaming) || !!button('stop');
+  const busy = () => !!document.querySelector(SEL.streaming) || !!find(SEL.stop);
+  const composer = () => find(SEL.composer);
 
-  function composer() {
-    for (const s of SEL.composer) {
-      const el = [...document.querySelectorAll(s)].find((e) => visible(e) && !ours(e));
-      if (el) return el;
+  // claude.ai's hidden heading for a message: the nearest one in an ancestor that holds no other message.
+  // Without one, the message itself is the target.
+  function target(u, all) {
+    for (let a = u.el; a && a !== document.body; a = a.parentElement) {
+      if (a !== u.el && all.some((o) => o.el !== u.el && a.contains(o.el))) break;
+      const hd = [...a.querySelectorAll(SEL.heading)].find((x) => !ours(x) && !x.closest(SEL.replyText));
+      if (hd) return hd;
     }
-    return null;
+    return u.el;
   }
 
-  function button(kind) {
-    const all = [...document.querySelectorAll('button, [role="button"]')].filter((b) => !ours(b) && visible(b));
-    const byId = all.find((b) => b.dataset.testid === TESTID[kind]);
-    if (byId) return byId;
-    for (const re of LABEL[kind]) {
-      const b = all.find((b) => re.test((b.getAttribute('aria-label') || b.title || b.textContent || '').trim()));
-      if (b) return b;
+  function scroller(el) {
+    for (let a = el; a; a = a.parentElement) {
+      const { overflowY } = getComputedStyle(a);
+      if (/(auto|scroll)/.test(overflowY) && a.scrollHeight > a.clientHeight) return a;
     }
-    return null;
+    return document.scrollingElement;
   }
 
-  // Reply text without buttons, icons or hidden bits, keeping paragraph breaks.
-  function textOf(el) {
-    const parts = el.matches(SEL.claudeText) ? [el] : [...el.querySelectorAll(SEL.claudeText)];
-    if (parts.length > 1) return parts.map(textOf).join('\n\n');
-    const copy = (parts[0] || el).cloneNode(true);
-    copy.querySelectorAll('button, svg, style, script, [aria-hidden="true"], .jawde-sr').forEach((n) => n.remove());
-    const box = h('div', { className: 'jawde-measure' }, copy);
-    root.append(box);
-    const text = box.innerText.replace(/\n{3,}/g, '\n\n').trim();
-    box.remove();
-    return text;
+  // In a virtual list only nearby rows exist, so scroll to the end and wait for the last one.
+  async function lastRowMounted() {
+    const feed = document.querySelector(SEL.feed);
+    if (!feed) return;
+    const sc = scroller(feed);
+    for (const end = Date.now() + 2000; Date.now() < end; await wait(50)) {
+      sc.scrollTop = sc.scrollHeight;
+      const rows = feed.querySelectorAll('[role="article"]');
+      const last = rows[rows.length - 1];
+      if (!last || !last.hasAttribute('aria-setsize') || last.getAttribute('aria-posinset') === last.getAttribute('aria-setsize')) return;
+    }
   }
 
-  const pageTitle = () => document.querySelector(SEL.title)?.innerText.split('\n')[0].trim()
+  let marked = null;
+  // Focus even when it is already there: JAWS only follows a focus change.
+  function refocus(el) {
+    if (document.activeElement === el) el.blur();
+    if (!el.hasAttribute('tabindex') && !el.matches('a, button, input, textarea, [contenteditable]')) el.setAttribute('tabindex', '-1');
+    el.focus();
+  }
+
+  // stamp: the key count when this was asked for. Any key since then means she has moved on.
+  async function goToLatest(stamp = acts) {
+    await lastRowMounted();
+    if (stamp !== acts) return;
+    const all = units();
+    const u = all.findLast((x) => x.reply);
+    if (!u) return say('No reply yet.');
+    const t = target(u, all);
+    // A preview in the heading would be read twice, once on the heading and again in the reply.
+    if (t.matches(SEL.heading) && t.textContent.trim().split(/\s+/).length > 6) t.setAttribute('aria-label', 'Claude responded');
+    marked?.classList.remove('jawde-current');
+    (marked = u.el).classList.add('jawde-current');
+    u.el.scrollIntoView({ block: 'start' });
+    refocus(t);
+    said.textContent = 'On the latest reply.'; // for the helper; JAWS reads the heading itself
+    // A virtual list may rebuild the row right after; put her back on the same message.
+    const pos = u.el.getAttribute('aria-posinset');
+    setTimeout(() => {
+      if (document.activeElement !== document.body || !pos) return;
+      const again = units().find((x) => x.el.getAttribute('aria-posinset') === pos);
+      if (again) refocus(target(again, units()));
+    }, 500);
+  }
+
+  const pageTitle = () => find(SEL.title)?.innerText.split('\n')[0].trim()
     || document.title.replace(/\s*[-|–]\s*Claude\s*$/i, '').replace(/^Claude$/, '').trim();
   function place() {
     const p = location.pathname;
-    if (p === '/new' || p === '/') return { kind: 'new', text: 'New chat' };
-    if (p.startsWith('/chat/')) return { kind: 'chat', text: `Chat: ${pageTitle() || 'untitled'}` };
-    if (p.startsWith('/project/')) return { kind: 'project', id: p.split('/')[2], text: `Project: ${projectName() || pageTitle()}` };
-    if (p.startsWith('/projects')) return { kind: 'projects', text: 'Projects page' };
-    if (p.startsWith('/recents')) return { kind: 'recents', text: 'Recent chats page' };
-    return { kind: 'other', text: pageTitle() || 'Claude' };
-  }
-  const projectName = () => document.querySelector('main h1')?.textContent.trim();
-
-  // ---------- structure: one level-2 heading per message ----------
-  const headingFor = new WeakMap();
-  let current = null;
-
-  // claude.ai's own heading for a message: the nearest one in an ancestor that holds no other message.
-  function nativeHeading(el, all) {
-    for (let a = el; a && a !== document.body; a = a.parentElement) {
-      if (all.some((o) => o !== el && a.contains(o))) return null;
-      const hd = [...a.querySelectorAll('h2, [role="heading"]')]
-        .find((x) => !ours(x) && SEL.nativeHeading.test(x.textContent.trim()));
-      if (hd) return hd;
+    if (p === '/new' || p === '/') return 'New chat.';
+    if (p.startsWith('/chat/')) {
+      const first = document.querySelector(SEL.article);
+      const n = +(first?.getAttribute('aria-setsize') || units().length);
+      return `${pageTitle() || 'Chat'}${n ? `, ${n} message${n === 1 ? '' : 's'}` : ''}.`;
     }
-    return null;
+    if (p.startsWith('/project/')) return `Project ${document.querySelector('main h1')?.textContent.trim() || pageTitle()}.`;
+    if (p.startsWith('/projects')) return 'Projects page.';
+    if (p.startsWith('/recents')) return 'Chats page.';
+    return `${pageTitle() || 'Claude'}.`;
   }
 
-  function structure() {
-    const list = messages();
-    const els = list.map((m) => m.el);
-    const keep = new Set();
-    list.forEach((m) => {
-      let hd = headingFor.get(m.el);
-      if (!hd?.isConnected || (hd.classList.contains('jawde-msg-h') && hd.nextElementSibling !== m.el)) {
-        if (hd?.classList.contains('jawde-msg-h')) hd.remove();
-        hd = nativeHeading(m.el, els);
-        if (!hd) {
-          hd = h('h2', { className: 'jawde-msg-h jawde-sr', textContent: m.claude ? 'Claude said' : 'You said' });
-          m.el.before(hd);
-        }
-        if (hd.getAttribute('tabindex') !== '-1') hd.setAttribute('tabindex', '-1');
-        headingFor.set(m.el, hd);
-      }
-      keep.add(hd);
-      // Headings inside a message sit below level 2 so the 2 key walks message to message.
-      for (const inner of m.el.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-        if (inner === hd) continue;
-        const lvl = String(Math.min(6, +inner.tagName[1] + 2));
-        if (inner.getAttribute('aria-level') !== lvl) inner.setAttribute('aria-level', lvl);
-      }
-    });
-    document.querySelectorAll('.jawde-msg-h').forEach((hd) => keep.has(hd) || hd.remove());
-    return list;
-  }
-
-  function simplify() {
-    const [find, on] = settings.simple ? [SEL.clutter.join(), true] : ['[data-jawde-inert]', false];
-    for (const el of document.querySelectorAll(find)) {
-      if (el.hasAttribute('data-jawde-inert') === on) continue;
-      el.inert = on;
-      el.toggleAttribute('data-jawde-inert', on);
-    }
-  }
-
-  function mark(el) {
-    current?.classList.remove('jawde-current');
-    current = el;
-    el.classList.add('jawde-current');
-  }
-
-  function focusMessage(m) {
-    const hd = headingFor.get(m.el);
-    if (!hd) return;
-    mark(m.el);
-    m.el.scrollIntoView({ block: 'start' });
-    hd.focus();
-  }
-
-  // ---------- actions ----------
+  // ---------- keys ----------
+  let armed = false; // L pressed while Claude replies: go to the reply when it is done.
+  let landing = null; // the key count when she picked a chat from the list; it opens at its latest reply
+  let acts = 0; // JAWDE keys pressed so far
+  let sentAt = 0; // when she last sent a message, until Claude's reply to it is over
+  const sendPending = () => sentAt && Date.now() - sentAt < 10000;
   const actions = {
     message() {
+      armed = false;
       const box = composer();
-      if (!box) return say('There is no message box on this page. Press Alt Shift N for a new chat.', true);
-      box.focus();
-      if (box.isContentEditable) {
-        const r = document.createRange();
-        r.selectNodeContents(box);
-        r.collapse(false);
-        getSelection().removeAllRanges();
-        getSelection().addRange(r);
-      }
-    },
-    send() {
-      if (busy()) return say('Claude is still replying. Press Alt Shift X to stop it first.', true);
-      const b = button('send');
-      if (!b) return say('Nothing to send. The message box is empty.', true);
-      if (b.disabled || b.getAttribute('aria-disabled') === 'true') return say('Nothing to send yet.', true);
-      b.click();
-    },
-    dictate() {
-      const b = button('dictate');
-      if (!b) {
-        actions.message();
-        return say('Claude dictation is not available here. You are in the message box. Press Windows key plus H to dictate with Windows voice typing.', true);
-      }
-      const before = (b.getAttribute('aria-label') || b.textContent).trim();
-      b.click();
-      setTimeout(() => {
-        const after = button('dictate');
-        const label = after && (after.getAttribute('aria-label') || after.textContent).trim();
-        say(label && label !== before ? `${label}.` : 'Dictation button pressed.', true);
-      }, 400);
+      if (!box) return say('No message box.');
+      refocus(box);
+      said.textContent = 'In the message box.';
+      if (box.isContentEditable) getSelection().collapse(box, box.childNodes.length);
     },
     latest() {
-      const list = structure();
-      const m = list.findLast((x) => x.claude);
-      if (!m) return say(list.length ? 'Claude has not replied yet.' : 'No messages in this chat yet.', true);
-      focusMessage(m);
+      if (!busy() && !sendPending()) return goToLatest();
+      armed = true;
+      say('Waiting.');
     },
-    read() {
-      const m = messages().findLast((x) => x.claude);
-      if (!m) return say('Claude has not replied yet.', true);
-      say((busy() ? 'Claude is still replying. So far: ' : '') + textOf(m.el), true);
-    },
-    prev() { step(-1); },
-    next() { step(1); },
-    stop() {
-      const b = button('stop');
-      if (!b) return say('Claude is not replying right now.', true);
+    dictate() {
+      const b = find(SEL.dictate);
+      if (!b) {
+        actions.message();
+        return say('No dictation here. Windows+H dictates.');
+      }
       b.click();
-      say('Stopped.', true);
+      setTimeout(() => {
+        const now = find(SEL.dictate);
+        const on = now?.getAttribute('aria-pressed') === 'true' || /stop/i.test(now?.getAttribute('aria-label') || '');
+        say(on ? 'Dictating.' : 'Dictation off.');
+      }, 300);
     },
-    newChat() { go('/new'); },
-    chats() { chooser('chats'); },
-    projects() { chooser('projects'); },
-    where() {
-      const n = messages().length;
-      const parts = [place().text, n ? `${n} message${n === 1 ? '' : 's'}` : 'no messages yet',
-        busy() ? 'Claude is replying' : 'Claude is ready', `auto-read is ${settings.autoRead ? 'on' : 'off'}`];
-      say(parts.join('. ') + '.', true);
+    stop() {
+      const b = find(SEL.stop);
+      if (!b) return say('Not replying.');
+      armed = false;
+      b.click();
+      say('Stopped.');
     },
-    autoRead() {
-      settings.autoRead = !settings.autoRead;
-      save();
-      renderToggles();
-      say(`Auto-read ${settings.autoRead ? 'on. New replies will be read aloud.' : "off. Press Alt Shift L to go to Claude's reply."}`, true);
-    },
-    simple() {
-      settings.simple = !settings.simple;
-      save();
-      renderToggles();
-      simplify();
-      say(`Simple mode ${settings.simple ? 'on' : 'off'}.`, true);
-    },
-    panel() { panel.querySelector('.jawde-buttons button').focus(); },
+    newChat() { armed = false; go('/new', false); },
+    chats() { list('chats'); },
+    projects() { list('projects'); },
     help() { openHelp(); },
   };
 
-  function step(dir) {
-    const list = structure();
-    if (!list.length) return say('No messages in this chat yet.', true);
-    const at = document.activeElement;
-    let i = list.findIndex((m) => headingFor.get(m.el) === at || m.el.contains(at));
-    if (i < 0) i = list.findIndex((m) => m.el === current);
-    const j = i < 0 ? (dir < 0 ? list.length - 1 : 0) : i + dir;
-    if (j < 0) return say('This is the first message.', true);
-    if (j >= list.length) return say('This is the last message.', true);
-    focusMessage(list[j]);
-  }
+  window.addEventListener('keydown', (e) => {
+    if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+    const k = KEYS.get(e.code);
+    if (!k) return;
+    // Chrome binds several Alt+Shift letters itself; a held key must not fall through to it.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    acts++;
+    pressed.textContent = `Alt+Shift+${k.key} · ${k.label}`;
+    said.textContent = '';
+    if (dialog.open && k.action !== 'chats' && k.action !== 'projects') closeDialog(false);
+    actions[k.action]();
+  }, true);
 
-  function go(path) {
-    closeDialog();
-    // Use the app's own link when there is one so the page does not reload.
+  document.addEventListener('keydown', (e) => {
+    if (!e.target.closest?.(SEL.composer.join())) return;
+    // Enter sends; claude.ai may change the address before Claude visibly starts.
+    if (e.key === 'Enter' && !e.shiftKey && e.target.textContent.trim()) sentAt = Date.now();
+    // Typing a new message means she is not waiting on the reply any more.
+    else if (armed && e.key.length === 1 && !e.altKey) armed = false;
+  }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest?.('[data-testid="chat-input-send"]')) sentAt = Date.now(); }, true);
+
+  function go(path, land) {
+    closeDialog(false);
+    if (path === location.pathname) return land ? goToLatest() : say(place());
+    landing = land ? acts : null;
     const link = [...document.querySelectorAll(`a[href="${path}"]`)].find((a) => !ours(a));
-    if (link) link.click();
-    else location.assign(path);
+    if (link) return link.click();
+    // A full page load forgets everything; leave a note for the next page.
+    if (land) sessionStorage.setItem('jawde:land', path);
+    location.assign(path);
   }
 
-  // ---------- chats and projects lists ----------
+  // ---------- chats and projects ----------
+  let orgPromise = null;
   async function api(path) {
-    const r = await fetch(`/api${path}`, { credentials: 'include', headers: { accept: 'application/json' } });
-    if (!r.ok) throw new Error(`${r.status}`);
-    return r.json();
+    for (let attempt = 0; ; attempt++) {
+      const r = await fetch(`/api${path}`, { credentials: 'include', headers: { accept: 'application/json' } }).catch(() => null);
+      if (r?.ok) return r.json();
+      if (attempt || (r && r.status < 500)) throw new Error(String(r?.status));
+    }
   }
-  let orgPromise;
   function org() {
     const cookie = document.cookie.match(/(?:^|;\s*)lastActiveOrg=([^;]+)/)?.[1];
     if (cookie) return Promise.resolve(decodeURIComponent(cookie));
-    orgPromise ||= api('/organizations').then((orgs) => orgs[0].uuid);
-    return orgPromise;
+    return (orgPromise ||= api('/organizations').then((o) => o[0].uuid).catch((e) => { orgPromise = null; throw e; }));
   }
-
-  const ago = (iso) => {
+  const rows = (r) => (Array.isArray(r) ? r : r.data);
+  function ago(iso) {
     const s = (Date.now() - Date.parse(iso)) / 1000;
     if (!(s >= 0)) return '';
     for (const [unit, n] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
@@ -311,212 +256,191 @@
       if (v >= 1) return `${v} ${unit}${v > 1 ? 's' : ''} ago`;
     }
     return 'just now';
+  }
+
+  const SOURCES = {
+    chats: {
+      title: 'Recent chats', noun: 'chat', page: '/recents', pageName: 'Chats page',
+      load: async (o) => rows(await api(`/organizations/${o}/chat_conversations_v2?limit=100&offset=0`)).map((c) => ({
+        path: `/chat/${c.uuid}`, name: c.name || 'Untitled chat', land: true,
+        note: [c.project?.name && `in ${c.project.name}`, ago(c.updated_at)].filter(Boolean).join(', '),
+      })),
+    },
+    projects: {
+      title: 'Projects', noun: 'project', page: '/projects', pageName: 'Projects page',
+      load: async (o) => rows(await api(`/organizations/${o}/projects?include_harmony_projects=true&limit=100&order_by=latest_chat`))
+        .filter((p) => !p.archived_at)
+        .map((p) => ({ path: `/project/${p.uuid}`, name: p.name, note: ago(p.updated_at) })),
+    },
   };
 
-  // Links the page already shows, for when the API cannot be reached.
-  function pageLinks(pattern) {
-    const seen = new Map();
-    for (const a of document.querySelectorAll('a[href]')) {
-      if (ours(a)) continue;
-      const path = new URL(a.href, location.href).pathname;
-      const name = (a.getAttribute('aria-label') || a.textContent).trim().replace(/\s+/g, ' ');
-      if (pattern.test(path) && name && !seen.has(path)) seen.set(path, { path, name, note: '' });
-    }
-    return [...seen.values()];
-  }
-
-  async function chatItems(all) {
-    const here = place();
-    const inProject = here.kind === 'project' && !all;
-    try {
-      const o = await org();
-      const rows = inProject
-        ? await api(`/organizations/${o}/projects/${here.id}/conversations?limit=100`)
-          .catch(() => api(`/organizations/${o}/chat_conversations?limit=200`).then((r) => r.filter((c) => c.project_uuid === here.id)))
-        : await api(`/organizations/${o}/chat_conversations?limit=100`);
-      return {
-        title: inProject ? `Chats in ${here.text.replace(/^Project: /, '')}` : 'Recent chats',
-        inProject,
-        items: rows.map((c) => ({
-          path: `/chat/${c.uuid}`,
-          name: c.name || 'Untitled chat',
-          note: [!inProject && c.project?.name && `in ${c.project.name}`, ago(c.updated_at)].filter(Boolean).join(', '),
-        })),
-      };
-    } catch {
-      return { title: 'Chats on this page', inProject, items: pageLinks(/^\/chat\/[\w-]+$/) };
-    }
-  }
-
-  async function projectItems() {
-    try {
-      const o = await org();
-      const rows = await api(`/organizations/${o}/projects`);
-      return {
-        title: 'Projects',
-        items: rows.filter((p) => !p.archived_at)
-          .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-          .map((p) => ({ path: `/project/${p.uuid}`, name: p.name, note: ago(p.updated_at) })),
-      };
-    } catch {
-      return { title: 'Projects on this page', items: pageLinks(/^\/project\/[\w-]+$/) };
-    }
-  }
-
-  // ---------- dialog ----------
-  const dialog = h('dialog', { id: 'jawde-dialog', attrs: { 'aria-labelledby': 'jawde-dialog-title' } });
-  dialog.addEventListener('close', () => { restoreTo?.isConnected && restoreTo.focus(); restoreTo = null; });
+  // ---------- the list dialog ----------
+  // Its parts are made once: JAWS only speaks a status region that was already there.
+  const dialogTitle = h('h1', { id: 'jawde-dialog-title' });
+  const dialogStatus = h('p', { attrs: { role: 'status' } });
+  const dialogBody = h('div');
+  const dialog = h('dialog', { id: 'jawde-dialog', attrs: { 'aria-labelledby': 'jawde-dialog-title' } },
+    dialogTitle, dialogBody, dialogStatus,
+    h('button', { type: 'button', className: 'jawde-close', textContent: 'Close', onclick: () => closeDialog(true) }));
   let restoreTo = null;
+  dialog.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(true); });
 
   function openDialog(title, ...body) {
     if (!dialog.open) restoreTo = document.activeElement;
-    dialog.replaceChildren(
-      h('h1', { id: 'jawde-dialog-title', textContent: title }),
-      ...body,
-      h('button', { type: 'button', className: 'jawde-close', textContent: 'Close', onclick: closeDialog }),
-    );
+    dialogTitle.textContent = title;
+    dialogStatus.textContent = '';
+    dialogBody.replaceChildren(...body);
     if (!dialog.open) dialog.showModal();
   }
-  function closeDialog() { if (dialog.open) dialog.close(); }
+  function closeDialog(restore) {
+    if (!dialog.open) return;
+    const back = restoreTo;
+    restoreTo = null;
+    dialog.close();
+    if (restore && back?.isConnected) back.focus();
+  }
 
-  async function chooser(kind, all = false) {
-    say(kind === 'projects' ? 'Loading projects.' : 'Loading chats.');
-    const data = kind === 'projects' ? await projectItems() : await chatItems(all);
-    const list = h('ul', { className: 'jawde-list', attrs: { 'aria-label': data.title } });
-    const count = h('p', { attrs: { role: 'status' } });
+  async function list(kind) {
+    const src = SOURCES[kind];
     const filter = h('input', { type: 'search', id: 'jawde-filter', autocomplete: 'off' });
-    const extra = [];
-    if (kind === 'chats' && data.inProject) {
-      extra.push(h('button', { type: 'button', textContent: 'Show all chats', onclick: () => chooser('chats', true) }));
+    const ul = h('ul', { attrs: { 'aria-label': src.title } });
+    openDialog(src.title, h('label', { htmlFor: 'jawde-filter', textContent: 'Filter by name ' }), filter, ul);
+    let items;
+    try {
+      items = await src.load(await org());
+    } catch {
+      if (!dialog.open || !ul.isConnected) return;
+      ul.replaceChildren(h('li', {}, link(src.page, src.pageName, '')));
+      ul.querySelector('a').focus();
+      return say(`${src.title} didn't load.`);
     }
-    if (kind === 'projects' || data.inProject) {
-      extra.push(h('button', { type: 'button', textContent: 'Start a new chat', onclick: () => go('/new') }));
-    }
+    // She may have closed or replaced the list while it loaded.
+    if (!dialog.open || !ul.isConnected) return;
     const fill = () => {
       const q = filter.value.trim().toLowerCase();
-      const shown = data.items.filter((it) => !q || it.name.toLowerCase().includes(q));
-      list.replaceChildren(...shown.map((it) => h('li', {},
-        h('a', { href: it.path, textContent: it.name, onclick: (e) => { e.preventDefault(); go(it.path); } }),
-        it.note ? h('span', { className: 'jawde-note', textContent: `, ${it.note}` }) : '')));
-      count.textContent = shown.length ? `${shown.length} ${kind === 'projects' ? 'project' : 'chat'}${shown.length === 1 ? '' : 's'}.`
-        : q ? 'Nothing matches.' : `No ${kind} found.`;
+      const hits = items.filter((it) => !q || it.name.toLowerCase().includes(q));
+      ul.replaceChildren(...hits.map((it) => h('li', {}, link(it.path, it.name, it.note, it.land))));
+      say(hits.length ? `${hits.length} ${src.noun}${hits.length === 1 ? '' : 's'}.` : q ? 'No match.' : `No ${src.noun}s.`);
     };
     filter.addEventListener('input', fill);
     fill();
-    // The filter sits just before the list, so Shift+Tab from the first chat reaches it.
-    openDialog(data.title,
-      h('label', { htmlFor: 'jawde-filter', textContent: 'Filter by name ' }), filter,
-      count, list,
-      ...extra);
-    (list.querySelector('a') || filter).focus();
+    (ul.querySelector('a') || filter).focus();
   }
+  const link = (path, name, note, land = false) => h('a', { href: path, textContent: name, onclick: (e) => { e.preventDefault(); go(path, land); } },
+    note ? h('span', { className: 'jawde-note', textContent: `, ${note}` }) : '');
 
   function openHelp() {
-    const items = globalThis.JAWDE_KEYS.map((k) => h('li', { textContent: `Alt Shift ${k.key}: ${k.help}` }));
-    openDialog('JAWDE keys',
-      h('p', { textContent: 'Every JAWDE command is Alt plus Shift plus one key. They work in the message box and while reading.' }),
-      h('ul', {}, ...items),
-      h('h2', { textContent: 'Reading a conversation' }),
+    const intro = h('p', { tabIndex: -1, textContent: 'Every JAWDE key is Alt plus Shift plus one letter.' });
+    openDialog('JAWDE keys', intro,
+      h('ul', {}, ...globalThis.JAWDE_KEYS.map((k) => h('li', { textContent: `Alt Shift ${k.key}: ${k.help}` }))),
+      h('h2', { textContent: 'Reading with JAWS' }),
       h('ul', {},
-        h('li', { textContent: 'Each message starts with a level 2 heading, "You said" or "Claude said". Press 2 to jump to the next message and Shift+2 for the previous one.' }),
-        h('li', { textContent: 'Insert+F6 lists all the headings, so it works as a list of the messages.' }),
-        h('li', { textContent: 'After Alt Shift L, press Down Arrow to read the reply line by line, or Insert+Down Arrow to read it all.' }),
-        h('li', { textContent: 'Press Control to stop speech. Press Escape to close this help.' }),
-        h('li', { textContent: 'If JAWS ever swallows one of these keys, press Insert+3 first to pass the next key through.' })));
-    dialog.querySelector('p').tabIndex = -1;
-    dialog.querySelector('p').focus();
+        h('li', { textContent: 'After Alt Shift L, Down Arrow reads the reply line by line. Say All reads it all: Insert+Down Arrow, or Caps Lock+A on a laptop.' }),
+        h('li', { textContent: 'Every message starts with a level 2 heading. 2 moves to the next message, Shift+2 to the one before. Insert+F6 lists them. In JAWS 2027, H also moves between replies.' }),
+        h('li', { textContent: 'Control stops speech. Escape closes this list.' }),
+        h('li', { textContent: 'If a key does nothing, press Insert+3 (Caps Lock+3 on a laptop) and then the key.' }),
+        h('li', { textContent: 'The first time you dictate, Chrome asks to use the microphone. Alt Shift A goes to that question.' })));
+    intro.focus();
   }
 
-  // ---------- panel (the visible strip the helper can see) ----------
-  const panel = h('section', { id: 'jawde-panel', attrs: { 'aria-labelledby': 'jawde-panel-title' } });
-  const toggles = h('div', { className: 'jawde-toggles' });
-  function renderToggles() {
-    const box = (label, on, action) => h('label', {},
-      h('input', { type: 'checkbox', checked: on, onchange: () => actions[action]() }), ` ${label}`);
-    toggles.replaceChildren(
-      box('Read replies aloud', settings.autoRead, 'autoRead'),
-      box('Simple mode', settings.simple, 'simple'));
-    panel.classList.toggle('jawde-closed', !settings.panelOpen);
-  }
-  panel.append(
-    h('div', { className: 'jawde-bar' },
-      h('h1', { id: 'jawde-panel-title', textContent: 'JAWDE' }),
-      h('button', {
-        type: 'button', className: 'jawde-hide', textContent: 'Hide panel', attrs: { 'aria-hidden': 'true', tabindex: '-1' },
-        onclick: (e) => { settings.panelOpen = !settings.panelOpen; save(); renderToggles(); e.target.textContent = settings.panelOpen ? 'Hide panel' : 'Show panel'; },
-      })),
-    h('div', { className: 'jawde-buttons' }, ...globalThis.JAWDE_KEYS.map((k) => h('button', {
-      type: 'button', attrs: { 'aria-keyshortcuts': `Alt+Shift+${k.code.replace(/^Key/, '')}`, 'data-action': k.action },
-      onclick: () => actions[k.action](),
-    }, k.label, h('kbd', { textContent: ` Alt+Shift+${k.key}` })))),
-    toggles);
-  renderToggles();
-  if (!settings.panelOpen) panel.querySelector('.jawde-hide').textContent = 'Show panel';
+  // ---------- helper's strip: what JAWDE last said, for the person sitting beside her ----------
+  const legend = h('ul', { className: 'jawde-legend' },
+    ...globalThis.JAWDE_KEYS.map((k) => h('li', {}, h('kbd', { textContent: `Alt+Shift+${k.key}` }), ` ${k.label}`)));
+  const strip = h('div', { id: 'jawde-strip', attrs: { 'aria-hidden': 'true' } },
+    h('b', { textContent: 'JAWDE' }), h('span', { className: 'jawde-line' }, pressed, said),
+    h('button', { type: 'button', tabIndex: -1, textContent: 'Keys', onclick: () => strip.classList.toggle('jawde-open') }),
+    legend);
+  const root = h('div', { id: 'jawde-root' }, live, strip);
+  document.body.append(root, dialog);
 
-  const root = h('div', { id: 'jawde-root' }, panel, polite, assertive, log);
-  document.body.prepend(root);
-  document.body.append(dialog);
-
-  // ---------- keys ----------
-  window.addEventListener('keydown', (e) => {
-    if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.repeat) return;
-    const k = KEYS.get(e.code);
-    if (!k) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    actions[k.action]();
-  }, true);
-
-  // ---------- watching the page ----------
-  let wasBusy = busy();
-  let busyPath = location.pathname;
-  let lastNudge = 0;
+  // ---------- watching ----------
+  let episode = null; // one reply, from Claude starting to finishing
+  let finishing = 0;
   let lastPath = location.pathname;
   let pending = 0;
 
+  // When claude.ai's own status last changed to each of its messages. Only a change is spoken by JAWS.
+  const nativeAt = { responding: 0, finished: 0 };
+  function heardNative(records) {
+    for (const r of records) {
+      const s = (r.target.nodeType === 3 ? r.target.parentElement : r.target)?.closest('[role="status"], [aria-live]');
+      if (!s || ours(s) || s.getAttribute('aria-live') === 'off' || s.closest('[aria-hidden="true"]')) continue;
+      for (const k in NATIVE) if (NATIVE[k].test(s.textContent)) nativeAt[k] = Date.now();
+    }
+  }
+
   function tick() {
     pending = 0;
-    if (location.pathname !== lastPath) {
-      lastPath = location.pathname;
-      setTimeout(arrived, 1500);
-    }
-    structure();
-    simplify();
+    // A rebuilt page can drop JAWDE's nodes; without them she would hear nothing.
+    if (!root.isConnected) document.body.append(root, dialog);
+    if (held && !root.closest('[aria-hidden="true"]')) { const t = held; held = null; say(t); }
     const now = busy();
-    if (now && !wasBusy) { lastNudge = Date.now(); busyPath = lastPath; say('Claude is replying.'); }
-    if (now && Date.now() - lastNudge > 30000) { lastNudge = Date.now(); say('Claude is still working.'); }
-    // A chat started from /new moves to /chat/<id> while Claude replies; any other move is a different chat.
-    if (!now && wasBusy && (busyPath === lastPath || busyPath === '/new')) setTimeout(finished, 700);
-    wasBusy = now;
+    if (location.pathname !== lastPath) {
+      const from = lastPath;
+      lastPath = location.pathname;
+      // Sending from a new chat or a project opens the conversation at its own address: same chat.
+      // The address can change before any tick has seen Claude start, so ask busy() too.
+      const sameChat = (episode || now || sendPending()) && !from.startsWith('/chat/') && lastPath.startsWith('/chat/');
+      if (!sameChat) {
+        episode = null;
+        armed = false;
+        if (landing !== null) land(landing);
+        else { const stamp = acts; setTimeout(() => stamp === acts && say(place()), 1200); }
+        landing = null;
+      }
+    }
+    for (const x of document.querySelectorAll(`:is(${SEL.replyText}) :is(h1, h2, h3, h4, h5, h6)`)) {
+      const lvl = String(Math.min(6, +x.tagName[1] + 2));
+      if (x.getAttribute('aria-level') !== lvl) x.setAttribute('aria-level', lvl);
+    }
+    // Claude started again before the last reply was wrapped up: this is a new reply.
+    if (now && episode && finishing) { clearTimeout(finishing); finishing = 0; episode.started = episode.nudged = Date.now(); }
+    if (now && !episode) {
+      const ep = episode = { started: Date.now(), nudged: Date.now() };
+      setTimeout(() => { if (episode === ep && nativeAt.responding < ep.started - 1000) say('Replying.'); }, 1000);
+    }
+    // Armed, but nothing is coming: no reply running and none just sent.
+    if (armed && !episode && !now && !sendPending()) armed = false;
+    if (!episode) return;
+    if (now && Date.now() - episode.nudged > 30000) { episode.nudged = Date.now(); say('Still working.'); }
+    if (!now && !finishing) finishing = setTimeout(finish, 700);
   }
 
-  function finished() {
-    if (busy()) return;
-    structure();
-    const m = messages().findLast((x) => x.claude);
-    if (!m) return;
-    if (settings.autoRead) say(`Claude says: ${textOf(m.el)}`);
-    else say("Claude finished replying. Press Alt Shift L to go to the reply.");
+  async function land(stamp = acts) {
+    const path = location.pathname;
+    for (const end = Date.now() + 4000; !units().length && Date.now() < end;) await wait(100);
+    if (stamp === acts && path === location.pathname) goToLatest(stamp);
   }
 
-  function arrived() {
-    if (busy()) return;
-    const here = place();
-    const n = messages().length;
-    const hint = here.kind === 'chat' ? (n ? 'Alt Shift L for the latest reply, Alt Shift M for the message box.' : '')
-      : here.kind === 'project' ? 'Alt Shift M to start a chat in this project, Alt Shift C for its chats.'
-      : here.kind === 'new' ? 'Alt Shift M for the message box.' : '';
-    say(`${here.text}. ${n ? `${n} messages. ` : ''}${hint}`);
+  function finish() {
+    finishing = 0;
+    if (busy() || !episode) return;
+    const ep = episode;
+    episode = null;
+    sentAt = 0;
+    if (armed) { armed = false; goToLatest(); }
+    else if (nativeAt.finished < ep.started) say('Reply ready. Alt Shift L.');
   }
 
   new MutationObserver((records) => {
-    if (pending || records.every((r) => ours(r.target))) return;
+    heardNative(records);
+    if (pending || records.every((r) => ours(r.target) && r.attributeName !== 'aria-hidden')) return;
     pending = setTimeout(tick, 250);
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-is-streaming', 'aria-label'] });
-  setInterval(() => pending || tick(), 1000);
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-is-streaming', 'aria-label', 'aria-hidden'], characterData: true });
+  // Long silent thinking makes no page changes, but "Still working" must still come.
+  setInterval(() => pending || tick(), 5000);
   tick();
 
-  const greeted = sessionStorage.getItem('jawde:greeted');
-  sessionStorage.setItem('jawde:greeted', '1');
-  setTimeout(() => (greeted ? arrived() : say('JAWDE is ready. Press Alt Shift H for the list of keys.')), 2000);
+  // Said once the page settles, unless she is already busy with something.
+  const greeted = localStorage.getItem('jawde:greeted');
+  localStorage.setItem('jawde:greeted', '1');
+  const loaded = location.pathname;
+  const landOnLoad = sessionStorage.getItem('jawde:land') === loaded;
+  sessionStorage.removeItem('jawde:land');
+  if (landOnLoad) land();
+  setTimeout(() => {
+    if (landOnLoad) return;
+    if (episode || dialog.open || location.pathname !== loaded || pressed.textContent) return;
+    say(greeted ? place() : 'JAWDE ready. Alt Shift H for help.');
+  }, 1500);
 })();

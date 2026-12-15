@@ -1,78 +1,73 @@
 # JAWDE
 
-JAWDE (JAWS + Claude) is a Chrome extension that makes [claude.ai](https://claude.ai) easier to use with the JAWS screen reader. It does three things:
+JAWDE (JAWS + Claude) is a Chrome extension that makes [claude.ai](https://claude.ai) easier to use with the JAWS screen reader. It gives you eight keys for the things you do all the time: write, dictate, get to Claude's reply, stop Claude, start a chat, open an older chat, and open a project. Otherwise it stays quiet. It never moves you unless you press one of its keys, and it doesn't talk over claude.ai's own announcements.
 
-- **Short keys for the few things you need.** Every command is Alt+Shift plus one key: go to the message box, send, dictate, jump to Claude's latest reply, have it read aloud, stop Claude, start a new chat, and open a plain list of your chats or projects.
-- **Spoken status.** JAWDE tells you when Claude starts replying, says "Claude is still working" every 30 seconds on long replies, and reads the reply aloud when it finishes. You can turn auto-read off.
-- **Fewer things in the way.** Each message starts with one level 2 heading. Headings inside Claude's replies are moved below level 2, so the 2 key goes from message to message. The copy and retry buttons that repeat under every message are hidden from JAWS (Simple mode, on by default).
-
-JAWDE doesn't send anything anywhere. It runs only on claude.ai, has no extension permissions, and reads your chat and project lists from claude.ai itself.
-
-![The JAWDE panel next to a chat, with the latest reply outlined](docs/panel.png)
+JAWDE runs only on claude.ai, asks for no browser permissions and sends nothing anywhere. The chat and project lists come from claude.ai, using your existing sign-in.
 
 ## Keys
 
-All keys work in the message box (forms mode) and while reading (virtual cursor).
+Every key is Alt+Shift plus one letter. They work in the message box (forms mode) and while reading (virtual cursor).
 
 | Keys | What it does |
 | --- | --- |
-| Alt+Shift+M | Go to the message box to type or dictate |
-| Alt+Shift+S | Send the message (Enter also sends) |
-| Alt+Shift+D | Start or stop Claude dictation. If claude.ai has no dictation button, JAWDE puts you in the message box and reminds you that Windows key+H starts Windows voice typing. |
-| Alt+Shift+L | Go to Claude's latest reply. Then Down Arrow reads line by line, or Say All (Insert+Down Arrow) reads it all. |
-| Alt+Shift+R | Read Claude's latest reply aloud without moving. Control stops speech. |
-| Alt+Shift+Up Arrow | Previous message |
-| Alt+Shift+Down Arrow | Next message |
-| Alt+Shift+X | Stop Claude while it is replying |
-| Alt+Shift+N | New chat |
-| Alt+Shift+C | List recent chats. Inside a project, lists that project's chats. |
-| Alt+Shift+P | List projects |
-| Alt+Shift+W | Where am I: the open chat or project, how many messages, whether Claude is replying |
-| Alt+Shift+O | Turn reading replies aloud on or off |
-| Alt+Shift+J | Go to the JAWDE buttons |
-| Alt+Shift+H | Help: list these keys |
+| Alt+Shift+M | **Message box.** Type, or dictate, and press Enter to send. |
+| Alt+Shift+L | **Latest reply.** Takes you to the heading of Claude's newest reply. If Claude is still replying, you hear "Waiting." and JAWDE takes you there when the reply is done. |
+| Alt+Shift+D | **Dictate.** Starts or stops claude.ai dictation ("Dictating." / "Dictation off."). |
+| Alt+Shift+X | **Stop** Claude while it is replying. |
+| Alt+Shift+N | **New chat.** |
+| Alt+Shift+C | **Chats.** Lists your recent chats. Enter opens one at its latest reply. |
+| Alt+Shift+P | **Projects.** Lists your projects. Enter opens one. |
+| Alt+Shift+H | **Help.** Lists these keys and the reading tips below. |
 
-## A typical conversation
+Pressing a key again repeats it. Alt+Shift+L a second time brings you back to the top of the reply, and Alt+Shift+M a second time turns forms mode back on.
 
-1. Alt+Shift+N for a new chat. You land in the message box.
-2. Type, or press Alt+Shift+D to dictate. Press Enter to send.
-3. JAWS says "Claude is replying." When Claude finishes, JAWS reads the reply. Press Control to stop the speech at any time.
-4. To read it again with full control, press Alt+Shift+L, then Down Arrow, or Say All.
-5. Alt+Shift+M takes you back to the message box for the next message.
+## A conversation
 
-To continue an older chat, press Alt+Shift+C, arrow down the list, and press Enter on the one you want. To work in a project, press Alt+Shift+P and pick the project. In the project, Alt+Shift+M starts a chat in it and Alt+Shift+C lists its chats. Each list has a filter box just before it: Shift+Tab to it from the first chat and type part of a name. Escape closes a list.
+1. **Alt+Shift+N**, then **Alt+Shift+M**. Type your message, or press **Alt+Shift+D** to dictate it. Press **Enter**.
+2. Press **Alt+Shift+L**. JAWS says "Waiting." When Claude finishes, you land on the reply's heading.
+3. Press **Down Arrow** to read line by line, or Say All to hear the whole reply: Insert+Down Arrow, or Caps Lock+A on a laptop. Control stops speech.
+4. **Alt+Shift+M** to write the next message.
+
+If you start typing instead of waiting, JAWDE stays out of your way. When the reply is done, claude.ai says "Claude finished the response", and Alt+Shift+L takes you to it. On long replies, JAWDE says "Still working." every 30 seconds.
+
+To pick up an older chat, press **Alt+Shift+C**. Arrow to the chat and press Enter; you land on its latest reply. The filter box is one Shift+Tab above the first chat. To work in a project, press **Alt+Shift+P** and press Enter on it. On the project page, Alt+Shift+M starts a chat in that project. Escape closes a list.
 
 ## JAWS tips
 
-- **Messages as headings.** Each message starts with a level 2 heading, "You said" or "Claude responded". Press 2 for the next message and Shift+2 for the previous one. Insert+F6 lists all headings, which works as a table of contents for the chat.
-- **The JAWDE panel** is a region at the top of the page. R moves between regions, and Insert+Control+R lists them.
-- **Typing does nothing or jumps around?** JAWS is in virtual cursor mode. Press Alt+Shift+M, or press Enter on the message box, to switch to forms mode.
-- **A key doesn't work?** If JAWS ever keeps one of these keys for itself, press Insert+3 first. That passes the next key straight to the page.
+- Each message starts with a level 2 heading, "You said" or "Claude responded". 2 moves to the next message, Shift+2 to the previous one, and Insert+F6 lists them all. In JAWS 2027, H also moves between replies. JAWDE moves the headings inside Claude's replies down to level 3 and below, so 2 skips over them.
+- If JAWS takes one of these keys for itself, press Insert+3 (Caps Lock+3 on a laptop) and then the key. Insert+1 followed by the key tells you whether JAWS already uses it.
+- The first time you dictate, Chrome asks for the microphone. Alt+Shift+A takes you to that question.
+- If claude.ai has no Dictate button, Alt+Shift+D takes you to the message box and reminds you that Windows+H starts Windows voice typing.
+- If you have more than one keyboard language installed in Windows, Alt+Shift by itself may switch languages. Pressing Alt+Shift together with a letter is usually fine.
 
 ## For the helper
 
-The orange JAWDE panel in the bottom left shows every key, so you can see what she pressed and point her to the right command. The message JAWS is on gets an orange outline. "Hide panel" collapses it for sighted use; the buttons stay available to JAWS either way. Two checkboxes in the panel control auto-read and Simple mode, and both are remembered.
+![The JAWDE strip above a chat, with Claude's latest reply outlined in violet](docs/helper-strip.png)
+
+A one-line strip at the top center of the page shows the last JAWDE key and what JAWDE just said, so you can see what she heard. **Keys** opens a list of all eight keys. The reply JAWS was sent to gets a violet outline. JAWS can't see the strip, so it adds nothing to what she hears. It works in light and dark themes, in Windows High Contrast, and at 400% zoom.
+
+![The chats list: a filter box, then chats with their project and age](docs/chats-list.png)
 
 ## Install
 
 JAWDE is not in the Chrome Web Store yet, so it installs as an unpacked extension:
 
-1. Download this repository: the green **Code** button on GitHub, then **Download ZIP**, then unzip it somewhere permanent such as Documents\JAWDE.
-2. In Chrome, go to `chrome://extensions`.
-3. Turn on **Developer mode** (a switch at the top right).
-4. Choose **Load unpacked** and select the unzipped folder, the one that has `manifest.json` in it.
-5. Open or reload claude.ai. After a couple of seconds JAWS says "JAWDE is ready. Press Alt Shift H for the list of keys."
+1. On GitHub, choose **Code**, then **Download ZIP**. Unzip it somewhere permanent, such as Documents\JAWDE.
+2. In Chrome, go to `chrome://extensions` and turn on **Developer mode** (top right).
+3. Choose **Load unpacked** and pick the unzipped folder, the one with `manifest.json` in it.
+4. Open claude.ai. After a moment JAWS says "JAWDE ready. Alt Shift H for help." You hear this only the first time.
 
-To update, replace the folder's contents with the new download and press the reload arrow on JAWDE's card in `chrome://extensions`.
+To update, replace the folder's contents with a new download, then press the reload arrow on JAWDE's card in `chrome://extensions`.
 
 ## How it works
 
-One content script ([src/content.js](src/content.js)) runs on claude.ai. Each claude.ai element it uses is listed in the `SEL`, `TESTID` and `LABEL` tables at its top, so when claude.ai changes its markup, the fix usually goes there.
+One content script, [src/content.js](src/content.js), runs on claude.ai. Every claude.ai element it relies on is listed in the `SEL` table at the top, so when claude.ai changes its page, the fix usually goes there. [tools/live-check.js](tools/live-check.js), pasted into the DevTools console on a claude.ai chat, shows which of those elements it finds.
 
-- **Messages.** Each user message and reply turn becomes one message. If claude.ai already has a hidden heading for it ("You said: …", "Claude responded: …"), JAWDE reuses that heading so JAWS doesn't hear two. If not, it adds one.
-- **Replying or done.** Claude is replying while a turn has `data-is-streaming="true"` or a Stop button is on screen. When that ends, JAWDE speaks through a live region it created at page load. JAWS only speaks live regions that were already on the page.
-- **Chats and projects lists.** These come from claude.ai's own `/api` endpoints, the same ones the sidebar uses, using your existing sign-in. If those fail, the lists fall back to the chat and project links on the page.
-- **Settings** are saved in the browser's local storage for claude.ai.
+- **Messages.** claude.ai puts each message in a `role="feed"` list of `role="article"` rows, each with a hidden h2. JAWDE uses those headings and adds none of its own. If a message has no heading, Alt+Shift+L lands on the message itself.
+- **Long chats.** claude.ai keeps only the messages near the screen on the page. Alt+Shift+L scrolls to the end, waits for the last message to appear, and then focuses it. If claude.ai redraws that message right afterwards, JAWDE puts focus back on it.
+- **Replying and done.** Claude is replying while a message has `data-is-streaming="true"` or a Stop button is showing. When claude.ai's own status says "Claude is responding", JAWDE says nothing. When there's no such status, JAWDE says "Replying." and "Reply ready."
+- **Speech.** JAWDE speaks through one polite live region that is on the page from the start. JAWS only speaks regions that were there before they changed. While a list is open, JAWDE speaks through the list's own status line. If a claude.ai menu hides the rest of the page, JAWDE waits and speaks when the menu closes.
+- **Keys.** Chrome on Windows uses several Alt+Shift letters itself, such as D for duplicate tab and N for split view. A page may override them, so JAWDE blocks Chrome's action for its eight keys, including when a key is held down. When focus is outside the page, in the address bar for example, Chrome's own actions apply.
 
 ## Tests
 
@@ -82,9 +77,28 @@ npx playwright install chromium
 npm test
 ```
 
-The tests load the real unpacked extension into Chromium. They run it against a stand-in page ([test/fixture/app.html](test/fixture/app.html)) built from claude.ai's markup, with a reply that streams in word by word, a Stop button, a dictation button, the sidebar and mocked chat and project lists. The 24 tests cover every key, what JAWS would be told (read from the live-region log), focus moving where JAWS needs it, keys that never type into the message box, re-rendered transcripts, the API fallback, settings that survive a reload, and an axe accessibility scan of JAWDE's own panel and lists.
+The 36 tests load the real extension into Chromium and run it on a stand-in claude.ai, [test/fixture/app.html](test/fixture/app.html). The stand-in follows claude.ai's December 2026 markup:
+
+- a virtual `role="feed"` that only renders nearby messages
+- hidden headings, with variants where they're missing or appear late
+- claude.ai's own status region, with a variant without it
+- the tiptap message box, plus the hidden copy claude.ai keeps
+- the `chat-input-send`, Dictate and "Stop response" buttons
+- replies that stream in, with the address changing before, during or after the reply starts
+- claude.ai's status going stale, an edit box above the message box, and a chat with no sidebar link (opened by a full page load)
+
+The tests record speech the way JAWS would hear it: text set in a live region that isn't hidden at that moment. They cover:
+
+- every key, including pressing it twice and holding it down
+- the wait-for-reply flow, and typing that cancels it
+- that JAWDE never takes focus on its own
+- the lists: their failure path, a slow load she has already left, picking the chat she is in, and closing them
+- held speech, virtual-list scrolling and redraws
+- an axe scan of JAWDE's lists
+
+I broke each behavior on purpose, one at a time, to confirm a test fails for each. Three of those breaks first went unnoticed, and the stronger tests that replaced them caught real bugs, now fixed.
 
 ## Limits
 
-- Tested in Chromium against a model of claude.ai's markup, not yet with JAWS itself. claude.ai changes often; if a key stops finding something, JAWDE says so out loud ("There is no message box on this page"), and the fix is usually one line in `SEL`.
-- File uploads, artifacts, model choice and settings are left as claude.ai has them.
+- **Not yet tested with JAWS itself or on the live claude.ai.** Everything is checked in Chromium against a model of claude.ai built from current open-source tools that read its page. The live check comes next. When something isn't found, JAWDE says so ("No message box.").
+- **Left as claude.ai has them:** file uploads, artifacts, model choice and settings.

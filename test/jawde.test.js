@@ -9,20 +9,21 @@ import AxeBuilder from '@axe-core/playwright';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const app = readFileSync(new URL('./fixture/app.html', import.meta.url), 'utf8');
 const hour = 3600e3;
+const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
 const CHATS = [
-  { uuid: 'c1', name: 'Trip plan', updated_at: new Date(Date.now() - 2 * hour).toISOString(), project_uuid: null },
-  { uuid: 'c2', name: 'Soup recipe', updated_at: new Date(Date.now() - 50 * hour).toISOString(), project_uuid: null },
-  { uuid: 'c3', name: 'Tomato care', updated_at: new Date(Date.now() - 5 * 60e3).toISOString(), project_uuid: 'p1', project: { name: 'Garden' } },
+  { uuid: 'c1', name: 'Trip plan', updated_at: iso(2 * hour), project: null },
+  { uuid: 'c2', name: 'Soup recipe', updated_at: iso(50 * hour), project: null },
+  { uuid: 'c3', name: 'Tomato care', updated_at: iso(5 * 60e3), project: { uuid: 'p1', name: 'Garden' } },
 ];
 const PROJECTS = [
-  { uuid: 'p1', name: 'Garden', updated_at: new Date(Date.now() - hour).toISOString(), archived_at: null },
-  { uuid: 'p2', name: 'Taxes', updated_at: new Date(Date.now() - 24 * hour).toISOString(), archived_at: null },
-  { uuid: 'p3', name: 'Old stuff', updated_at: new Date().toISOString(), archived_at: '2026-01-01T00:00:00Z' },
+  { uuid: 'p1', name: 'Garden', updated_at: iso(hour), archived_at: null },
+  { uuid: 'p2', name: 'Taxes', updated_at: iso(24 * hour), archived_at: null },
+  { uuid: 'p3', name: 'Old stuff', updated_at: iso(0), archived_at: '2026-01-01T00:00:00Z' },
 ];
 
 let ctx;
 let apiDown = false;
-let apiCalls = [];
+let apiDelay = 0;
 
 before(async () => {
   ctx = await chromium.launchPersistentContext('', {
@@ -30,330 +31,501 @@ before(async () => {
     headless: true,
     args: [`--disable-extensions-except=${root}`, `--load-extension=${root}`],
   });
-  await ctx.route('https://claude.ai/**', (route) => {
+  // Record what JAWS could hear: text put into JAWDE's live regions while nothing hides them.
+  await ctx.addInitScript(() => {
+    window.__heard = [];
+    new MutationObserver((recs) => {
+      for (const r of recs) {
+        const region = r.target.closest?.('#jawde-live, #jawde-dialog [role="status"]');
+        const text = region?.textContent;
+        if (!text) continue;
+        const dialogOpen = document.querySelector('#jawde-dialog')?.open;
+        const hidden = !!region.closest('[aria-hidden="true"], [inert]') || (dialogOpen && !region.closest('dialog'));
+        if (!hidden) window.__heard.push(text);
+      }
+    }).observe(document, { subtree: true, childList: true });
+    window.__focusCount = 0;
+    // Registered before JAWDE's own listener, so it sees every key; read after dispatch.
+    window.__keys = [];
+    window.addEventListener('keydown', (e) => setTimeout(() => window.__keys.push(`${e.code}:${e.repeat}:${e.defaultPrevented}`)), true);
+    document.addEventListener('focusin', () => window.__focusCount++);
+  });
+  await ctx.route('https://claude.ai/**', async (route) => {
     const url = new URL(route.request().url());
     if (!url.pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: app });
-    apiCalls.push(url.pathname);
+    if (apiDelay) await new Promise((r) => setTimeout(r, apiDelay));
     if (apiDown) return route.fulfill({ status: 403, body: '{}' });
     const json = (v) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(v) });
     const p = url.pathname;
     if (p === '/api/organizations') return json([{ uuid: 'org1' }]);
-    if (p === '/api/organizations/org1/chat_conversations') return json(CHATS);
+    if (p === '/api/organizations/org1/chat_conversations_v2') return json({ data: CHATS });
     if (p === '/api/organizations/org1/projects') return json(PROJECTS);
-    if (p === '/api/organizations/org1/projects/p1/conversations') return json(CHATS.filter((c) => c.project_uuid === 'p1'));
     return route.fulfill({ status: 404, body: '{}' });
   });
 });
 after(() => ctx?.close());
-beforeEach(() => { apiDown = false; apiCalls = []; });
+beforeEach(() => { apiDown = false; apiDelay = 0; });
 
-async function open(path) {
+async function open(path, { fresh = false } = {}) {
   const page = await ctx.newPage();
   await page.goto(`https://claude.ai${path}`);
-  await page.waitForSelector('#jawde-panel');
+  if (!fresh) await page.evaluate(() => localStorage.setItem('jawde:greeted', '1'));
+  await page.waitForSelector('#jawde-root', { state: 'attached' });
   await page.waitForTimeout(300);
   return page;
 }
-const spoken = (page) => page.$$eval('#jawde-log li', (lis) => lis.map((li) => li.textContent));
+const heardAll = (page) => page.evaluate(() => window.__heard);
 async function heard(page, pattern, timeout = 5000) {
   const end = Date.now() + timeout;
   for (;;) {
-    const said = await spoken(page);
-    const hit = said.find((s) => pattern.test(s));
+    const all = await heardAll(page);
+    const hit = all.find((s) => pattern.test(s));
     if (hit) return hit;
-    if (Date.now() > end) assert.fail(`never heard ${pattern}; heard: ${JSON.stringify(said)}`);
+    if (Date.now() > end) assert.fail(`never heard ${pattern}; heard: ${JSON.stringify(all)}`);
     await page.waitForTimeout(100);
   }
 }
-// What a screen reader would land on: the focused element's text and role.
+async function neverHeard(page, pattern) {
+  const all = await heardAll(page);
+  assert.ok(!all.some((s) => pattern.test(s)), `should not hear ${pattern}; heard: ${JSON.stringify(all)}`);
+}
+// Where JAWS would be after a focus move.
 const focused = (page) => page.evaluate(() => {
   const a = document.activeElement;
-  return { tag: a.tagName, text: a.textContent.trim(), testid: a.dataset.testid || '', inDialog: !!a.closest('dialog') };
+  return {
+    tag: a.tagName, role: a.getAttribute('role') || '', text: a.textContent.trim(), label: a.getAttribute('aria-label') || '',
+    testid: a.dataset.testid || '', hidden: !!a.closest('.opacity-0'), inDialog: !!a.closest('dialog'),
+    pos: a.closest('[role="article"]')?.getAttribute('aria-posinset') || '',
+  };
 });
 const keys = (page, k) => page.keyboard.press(`Alt+Shift+${k}`);
+async function ask(page, text) {
+  await keys(page, 'M');
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[aria-label="Stop response"]');
+}
+const idle = (page) => page.waitForSelector('[aria-label="Stop response"]', { state: 'detached', timeout: 10000 });
 
-test('panel and live regions come first in the page, with a button per key', async () => {
-  const page = await open('/new');
-  const first = await page.evaluate(() => document.body.firstElementChild.id);
-  assert.equal(first, 'jawde-root');
-  const buttons = await page.$$eval('#jawde-panel .jawde-buttons button', (bs) => bs.map((b) => b.dataset.action));
-  assert.deepEqual(buttons, ['message', 'send', 'dictate', 'latest', 'read', 'prev', 'next', 'stop', 'newChat', 'chats', 'projects', 'where', 'autoRead', 'panel', 'help']);
-  const regions = await page.$$eval('#jawde-root [aria-live]', (rs) => rs.map((r) => r.getAttribute('aria-live')));
-  assert.deepEqual(regions, ['polite', 'assertive']);
-  await heard(page, /JAWDE is ready/);
+test('first visit greets once; JAWDE sits at the end of the page and the strip is hidden from JAWS', async () => {
+  const page = await ctx.newPage();
+  await page.goto('https://claude.ai/new');
+  await page.evaluate(() => localStorage.removeItem('jawde:greeted'));
+  await page.reload();
+  await heard(page, /^JAWDE ready\. Alt Shift H for help\.$/);
+  const layout = await page.evaluate(() => ({
+    last: [...document.body.children].slice(-2).map((e) => e.id),
+    live: document.querySelector('#jawde-live').getAttribute('aria-live'),
+    strip: document.querySelector('#jawde-strip').getAttribute('aria-hidden'),
+    tabbable: [...document.querySelectorAll('#jawde-root a, #jawde-root button, #jawde-root input')].filter((e) => e.tabIndex >= 0).length,
+  }));
+  assert.deepEqual(layout, { last: ['jawde-root', 'jawde-dialog'], live: 'polite', strip: 'true', tabbable: 0 });
+  await page.reload();
+  await heard(page, /^New chat\.$/);
   await page.close();
 });
 
-test('Alt+Shift+L lands on the heading of the latest reply, reusing claude.ai\'s own heading', async () => {
+test('opening a chat says its name and size; the spoken words are cleared after a while', async () => {
+  const page = await open('/chat/c1');
+  await page.reload();
+  await heard(page, /^Trip plan, 4 messages\.$/);
+  await page.waitForFunction(() => document.querySelector('#jawde-live').textContent === '', null, { timeout: 9000 });
+  assert.match(await page.$eval('#jawde-strip .jawde-said', (e) => e.textContent), /Trip plan/);
+  await page.close();
+});
+
+test('Alt+Shift+L lands on the latest reply\'s own heading, and again on a second press', async () => {
   const page = await open('/chat/c1');
   await keys(page, 'L');
   const f = await focused(page);
-  assert.equal(f.tag, 'H2');
-  assert.equal(f.text, 'Claude responded: reply');
-  const injected = await page.$$('.jawde-msg-h');
-  assert.equal(injected.length, 0, 'no duplicate headings when claude.ai has its own');
-  const outlined = await page.$eval('.jawde-current', (el) => el.textContent.includes('Cheaper plan'));
-  assert.ok(outlined);
+  assert.deepEqual([f.tag, f.pos, f.label], ['H2', '4', 'Claude responded']);
+  assert.ok(await page.$eval('.jawde-current', (el) => el.textContent.includes('Cheaper plan')));
+  const before = await page.evaluate(() => window.__focusCount);
+  await keys(page, 'L');
+  assert.equal(await page.evaluate(() => window.__focusCount), before + 1, 'JAWS needs a fresh focus event to move back');
+  assert.equal(await page.$eval('#jawde-strip .jawde-key', (e) => e.textContent), 'Alt+Shift+L · Latest reply');
   await page.close();
 });
 
-test('headings inside replies drop below level 2 so 2 walks message to message', async () => {
+test('headings inside replies drop below level 2; claude.ai\'s own headings stay level 2', async () => {
   const page = await open('/chat/c1');
   const levels = await page.$$eval('.font-claude-response :is(h1,h2)', (hs) => hs.map((x) => `${x.tagName}:${x.getAttribute('aria-level')}`));
   assert.deepEqual(levels, ['H1:3', 'H2:4']);
-  const native = await page.$$eval('[data-testid="assistant-message"] > h2', (hs) => hs.map((x) => x.getAttribute('aria-level')));
-  assert.deepEqual(native, [null, null]);
+  assert.deepEqual(await page.$$eval('[role="article"] > h2', (hs) => hs.map((x) => x.getAttribute('aria-level'))), [null, null, null, null]);
   await page.close();
 });
 
-test('Alt+Shift+Up and Down step through messages and stop at the ends', async () => {
+test('with no hidden headings, Alt+Shift+L lands on the message itself', async () => {
+  const page = await open('/chat/c1?bare');
+  await keys(page, 'L');
+  const f = await focused(page);
+  assert.deepEqual([f.role, f.pos], ['article', '4']);
+  assert.equal(await page.$$eval('main h2', (hs) => hs.filter((x) => !x.closest('.font-claude-response')).length), 0, 'JAWDE adds no headings of its own');
+  await page.close();
+});
+
+test('in a long chat that only renders nearby messages, Alt+Shift+L scrolls to the end first', async () => {
+  const page = await open('/chat/c1?virtual');
+  await page.evaluate(() => { document.getElementById('scroller').scrollTop = 0; });
+  await page.waitForTimeout(100);
+  assert.equal(await page.$('[aria-posinset="20"]'), null, 'the last message is not rendered yet');
+  await keys(page, 'L');
+  await page.waitForFunction(() => document.activeElement.closest('[role="article"]'));
+  assert.equal((await focused(page)).pos, '20');
+  await page.close();
+});
+
+test('if the list re-renders right after Alt+Shift+L, focus goes back to the same message', async () => {
   const page = await open('/chat/c1');
-  await keys(page, 'ArrowUp');
-  assert.equal((await focused(page)).text, 'Claude responded: reply');
-  await keys(page, 'ArrowUp');
-  assert.match((await focused(page)).text, /^You said: Make it cheaper/);
-  await keys(page, 'ArrowUp');
-  await keys(page, 'ArrowUp');
-  assert.match((await focused(page)).text, /^You said: Plan a weekend/);
-  await keys(page, 'ArrowUp');
-  await heard(page, /first message/);
-  await keys(page, 'ArrowDown');
-  assert.equal((await focused(page)).text, 'Claude responded: reply');
+  await keys(page, 'L');
+  await page.evaluate(() => window.__rerender());
+  await page.waitForTimeout(700);
+  const f = await focused(page);
+  assert.deepEqual([f.tag, f.pos], ['H2', '4']);
   await page.close();
 });
 
-test('type, send, hear Claude reply read aloud with no buttons or hidden thinking', async () => {
+test('Enter sends; JAWDE stays quiet when claude.ai announces itself, and never moves her', async () => {
   const page = await open('/new');
-  await keys(page, 'M');
+  await ask(page, 'Hello Claude');
+  await idle(page);
+  await page.waitForTimeout(1200);
+  // The new chat's address is the same conversation, not a page she moved to.
+  await neverHeard(page, /Replying|Reply ready|New one/);
   assert.equal((await focused(page)).testid, 'chat-input');
-  await page.keyboard.type('Hello Claude');
-  await keys(page, 'S');
-  await heard(page, /^Claude is replying\.$/);
-  const said = await heard(page, /^Claude says:/);
-  assert.match(said, /Sure\. Here is a short answer\./);
-  assert.match(said, /Details/);
-  assert.match(said, /Point one\./);
-  assert.doesNotMatch(said, /Thought process|secret thinking|Copy|Claude responded/);
   assert.equal(new URL(page.url()).pathname, '/chat/new1');
   await page.close();
 });
 
-test('Enter sends too, and auto-read off says where to find the reply instead', async () => {
-  const page = await open('/new');
-  await keys(page, 'O');
-  await heard(page, /^Auto-read off/);
-  await keys(page, 'M');
-  await page.keyboard.type('Hi');
-  await page.keyboard.press('Enter');
-  await heard(page, /Claude finished replying\. Press Alt Shift L/);
-  assert.ok(!(await spoken(page)).some((s) => s.startsWith('Claude says:')));
-  await keys(page, 'O');
-  await heard(page, /^Auto-read on/);
-  await page.close();
-});
-
-test('auto-read setting survives a reload', async () => {
-  const page = await open('/new');
-  await keys(page, 'O');
-  await page.reload();
-  await page.waitForSelector('#jawde-panel');
-  const box = await page.$eval('#jawde-panel input[type=checkbox]', (c) => c.checked);
-  assert.equal(box, false);
-  await keys(page, 'O');
-  await page.close();
-});
-
-test('Alt+Shift+X stops a reply; send while replying is refused', async () => {
-  const page = await open('/new?speed=400');
-  await keys(page, 'M');
-  await page.keyboard.type('Long one');
-  await keys(page, 'S');
-  await heard(page, /^Claude is replying\.$/);
-  await keys(page, 'S');
-  await heard(page, /still replying\. Press Alt Shift X/);
-  await keys(page, 'X');
-  await heard(page, /^Stopped\.$/);
-  await page.waitForSelector('[data-is-streaming="false"]');
-  await keys(page, 'X');
-  await heard(page, /not replying right now/);
-  await page.close();
-});
-
-test('send with an empty message box says so', async () => {
-  const page = await open('/new');
-  await keys(page, 'S');
-  await heard(page, /Nothing to send/);
-  await page.close();
-});
-
-test('Alt+Shift+R reads the latest reply without moving focus', async () => {
-  const page = await open('/chat/c1');
-  await keys(page, 'M');
-  await keys(page, 'R');
-  const said = await heard(page, /Cheaper plan/);
-  assert.match(said, /Free museums/);
+test('without claude.ai\'s own status, JAWDE says Replying and Reply ready', async () => {
+  const page = await open('/new?nostatus');
+  await ask(page, 'Hi');
+  await heard(page, /^Replying\.$/);
+  await heard(page, /^Reply ready\. Alt Shift L\.$/);
   assert.equal((await focused(page)).testid, 'chat-input');
   await page.close();
 });
 
-test('Alt+Shift keys never type into the message box', async () => {
+test('Alt+Shift+L while Claude replies waits, then lands on the finished reply', async () => {
+  const page = await open('/new?latenav');
+  await ask(page, 'Tell me something');
+  await keys(page, 'L');
+  await heard(page, /^Waiting\.$/);
+  await idle(page);
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2');
+  const f = await focused(page);
+  assert.match(f.text, /^Claude responded: Sure\./);
+  assert.equal(new URL(page.url()).pathname, '/chat/new1');
+  await page.close();
+});
+
+test('Alt+Shift+L right after sending from a new chat waits too', async () => {
+  const page = await open('/new');
+  await ask(page, 'Quick one');
+  await keys(page, 'L');
+  await idle(page);
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2');
+  assert.match((await focused(page)).text, /^Claude responded: Sure\./);
+  await page.close();
+});
+
+test('the same works for a chat started inside a project', async () => {
+  const page = await open('/project/p1?latenav');
+  await ask(page, 'Garden question');
+  await keys(page, 'L');
+  await idle(page);
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2');
+  assert.match((await focused(page)).text, /^Claude responded: Sure\./);
+  await page.close();
+});
+
+test('typing a new message after Alt+Shift+L cancels the wait, so focus is never taken from her', async () => {
+  const page = await open('/new?speed=300');
+  await ask(page, 'One');
+  await keys(page, 'L');
+  await heard(page, /^Waiting\.$/);
+  // Focus never left the box, so she just keeps typing.
+  await page.keyboard.type('next question');
+  await idle(page);
+  await page.waitForTimeout(1200);
+  assert.equal((await focused(page)).testid, 'chat-input');
+  assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'next question');
+  await page.close();
+});
+
+test('Alt+Shift+X stops a reply, and says so when there is nothing to stop', async () => {
+  const page = await open('/new?speed=400');
+  await ask(page, 'Long one');
+  await keys(page, 'X');
+  await heard(page, /^Stopped\.$/);
+  await idle(page);
+  await keys(page, 'X');
+  await heard(page, /^Not replying\.$/);
+  await page.close();
+});
+
+test('Alt+Shift+M finds the real message box, not claude.ai\'s hidden copy, and refocuses on a second press', async () => {
+  const page = await open('/new');
+  await keys(page, 'M');
+  const f = await focused(page);
+  assert.deepEqual([f.testid, f.hidden], ['chat-input', false]);
+  await page.keyboard.type('draft');
+  const before = await page.evaluate(() => window.__focusCount);
+  await keys(page, 'M');
+  assert.equal(await page.evaluate(() => window.__focusCount), before + 1);
+  await page.keyboard.type(' more');
+  assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'draft more');
+  await page.close();
+});
+
+test('Alt+Shift keys never type into the box, and a held key never reaches Chrome', async () => {
   const page = await open('/new');
   await keys(page, 'M');
   await page.keyboard.type('abc');
-  for (const k of ['W', 'O', 'O', 'R']) await keys(page, k);
-  assert.equal(await page.$eval('[data-testid="chat-input"]', (e) => e.textContent), 'abc');
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyD');
+  await page.keyboard.up('KeyD');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Alt');
+  await page.waitForTimeout(50);
+  const d = (await page.evaluate(() => window.__keys)).filter((s) => s.startsWith('KeyD'));
+  assert.deepEqual(d, ['KeyD:false:true', 'KeyD:true:true']);
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'abc');
   await page.close();
 });
 
-test('chats list: focus lands on the first chat, filter narrows, Enter opens it', async () => {
+test('dictation presses claude.ai\'s Dictate button and says its state', async () => {
   const page = await open('/new');
-  await keys(page, 'C');
-  await page.waitForSelector('#jawde-dialog[open] a');
-  const f = await focused(page);
-  assert.deepEqual([f.tag, f.text, f.inDialog], ['A', 'Trip plan', true]);
-  const rows = await page.$$eval('#jawde-dialog li', (lis) => lis.map((li) => li.textContent));
-  assert.deepEqual(rows, ['Trip plan, 2 hours ago', 'Soup recipe, 2 days ago', 'Tomato care, in Garden, 5 minutes ago']);
-  assert.equal(await page.$eval('#jawde-dialog [role=status]', (s) => s.textContent), '3 chats.');
-  await page.keyboard.press('Shift+Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'jawde-filter');
-  await page.fill('#jawde-filter', 'soup');
-  assert.equal(await page.$eval('#jawde-dialog [role=status]', (s) => s.textContent), '1 chat.');
-  await page.fill('#jawde-filter', 'zzz');
-  assert.equal(await page.$eval('#jawde-dialog [role=status]', (s) => s.textContent), 'Nothing matches.');
-  await page.fill('#jawde-filter', 'soup');
-  await page.focus('#jawde-dialog a');
-  await page.keyboard.press('Enter');
-  await page.waitForURL('**/chat/c2');
-  assert.equal(await page.$('#jawde-dialog[open]'), null);
+  await keys(page, 'D');
+  await heard(page, /^Dictating\.$/);
+  await keys(page, 'D');
+  await heard(page, /^Dictation off\.$/);
+  assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'dictated words');
   await page.close();
 });
 
-test('Escape closes a list and puts focus back where it was', async () => {
-  const page = await open('/new');
-  await keys(page, 'M');
-  await keys(page, 'C');
-  await page.waitForSelector('#jawde-dialog[open] a');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.$('#jawde-dialog[open]'), null);
+test('with no Dictate button, she lands in the message box and hears about Windows+H', async () => {
+  const page = await open('/new?nodictation');
+  await keys(page, 'D');
+  await heard(page, /^No dictation here\. Windows\+H dictates\.$/);
   assert.equal((await focused(page)).testid, 'chat-input');
   await page.close();
 });
 
-test('projects list hides archived ones, opens a project, and lists that project\'s chats', async () => {
-  const page = await open('/new');
-  await keys(page, 'P');
-  await page.waitForSelector('#jawde-dialog[open] a');
-  const names = await page.$$eval('#jawde-dialog li a', (as) => as.map((a) => a.textContent));
-  assert.deepEqual(names, ['Garden', 'Taxes']);
-  await page.keyboard.press('Enter');
-  await page.waitForURL('**/project/p1');
-  await heard(page, /^Project: Garden\. Alt Shift M to start a chat in this project/);
-  await keys(page, 'C');
-  await page.waitForSelector('#jawde-dialog[open] a');
-  assert.equal(await page.$eval('#jawde-dialog h1', (x) => x.textContent), 'Chats in Garden');
-  assert.deepEqual(await page.$$eval('#jawde-dialog li a', (as) => as.map((a) => a.textContent)), ['Tomato care']);
-  await page.click('text=Show all chats');
-  await page.waitForFunction(() => document.querySelector('#jawde-dialog h1')?.textContent === 'Recent chats');
-  await page.close();
-});
-
-test('when the API is unreachable the lists fall back to links on the page', async () => {
-  apiDown = true;
-  const page = await open('/new');
-  await keys(page, 'C');
-  await page.waitForSelector('#jawde-dialog[open] a');
-  assert.equal(await page.$eval('#jawde-dialog h1', (x) => x.textContent), 'Chats on this page');
-  assert.deepEqual(await page.$$eval('#jawde-dialog li a', (as) => as.map((a) => a.getAttribute('href'))), ['/chat/c1', '/chat/c2']);
-  assert.ok(apiCalls.length > 0);
-  await page.close();
-});
-
-test('without claude.ai\'s hidden headings, JAWDE adds its own before each message', async () => {
-  const page = await open('/chat/c1?bare');
-  const hs = await page.$$eval('.jawde-msg-h', (hs) => hs.map((x) => `${x.tagName}:${x.textContent}:${x.nextElementSibling.matches('[data-testid="user-message"], [data-testid="assistant-message"]')}`));
-  assert.deepEqual(hs, ['H2:You said:true', 'H2:Claude said:true', 'H2:You said:true', 'H2:Claude said:true']);
-  await keys(page, 'L');
-  assert.equal((await focused(page)).text, 'Claude said');
-  await page.close();
-});
-
-test('headings rebind after the transcript is re-rendered, with no strays left', async () => {
-  const page = await open('/chat/c1?bare');
-  await page.evaluate(() => window.__rerender());
-  await page.waitForTimeout(600);
-  assert.equal((await page.$$('.jawde-msg-h')).length, 4);
-  await keys(page, 'L');
-  assert.equal((await focused(page)).text, 'Claude said');
-  await page.close();
-});
-
-test('simple mode makes the per-message action bars inert, and can be turned off', async () => {
-  const page = await open('/chat/c1');
-  const inert = () => page.$$eval('[data-testid="message-actions"]', (bs) => bs.map((b) => b.inert));
-  assert.deepEqual(await inert(), [true, true]);
-  await page.click('#jawde-panel label:has-text("Simple mode") input');
-  await page.waitForTimeout(100);
-  assert.deepEqual(await inert(), [false, false]);
-  await page.click('#jawde-panel label:has-text("Simple mode") input');
-  await page.waitForTimeout(100);
-  assert.deepEqual(await inert(), [true, true]);
-  await page.close();
-});
-
-test('dictation: presses claude.ai\'s button and says its new state', async () => {
-  const page = await open('/new?dictation');
-  await keys(page, 'D');
-  await heard(page, /^Stop dictation\.$/);
-  await keys(page, 'D');
-  await heard(page, /^Start dictation\.$/);
-  assert.equal(await page.$eval('[data-testid="chat-input"]', (e) => e.textContent), 'dictated words');
-  await page.close();
-});
-
-test('dictation: with no button, goes to the message box and points to Windows voice typing', async () => {
-  const page = await open('/new');
-  await keys(page, 'D');
-  await heard(page, /Windows key plus H/);
-  assert.equal((await focused(page)).testid, 'chat-input');
-  await page.close();
-});
-
-test('Alt+Shift+N opens a new chat through the app\'s own link (no reload)', async () => {
+test('Alt+Shift+N opens a new chat through the app\'s own link, without a reload', async () => {
   const page = await open('/chat/c1');
   await page.evaluate(() => { window.__sameDocument = true; });
   await keys(page, 'N');
   await page.waitForURL('**/new');
   assert.equal(await page.evaluate(() => window.__sameDocument), true);
+  await heard(page, /^New chat\.$/);
   await page.close();
 });
 
-test('where am I names the chat, the count and the state', async () => {
-  const page = await open('/chat/c1');
-  await keys(page, 'W');
-  await heard(page, /^Chat: Trip plan\. 4 messages\. Claude is ready\. auto-read is on\.$/);
-  await page.close();
-});
-
-test('help lists every key and the panel buttons work like the keys', async () => {
+test('chats list: count spoken, first chat focused, filter one Shift+Tab away, Enter lands on the latest reply', async () => {
   const page = await open('/new');
-  await keys(page, 'H');
-  const items = await page.$$eval('#jawde-dialog ul:first-of-type li', (lis) => lis.length);
-  assert.equal(items, 15);
-  await page.keyboard.press('Escape');
-  await page.click('#jawde-panel button[data-action="message"]');
-  assert.equal((await focused(page)).testid, 'chat-input');
-  await keys(page, 'J');
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.action), 'message');
-  await page.close();
-});
-
-test('JAWDE\'s own controls pass axe accessibility checks', async () => {
-  const page = await open('/new');
-  const panel = await new AxeBuilder({ page }).include('#jawde-root').analyze();
-  assert.deepEqual(panel.violations.map((v) => v.id), []);
   await keys(page, 'C');
   await page.waitForSelector('#jawde-dialog[open] a');
-  const dialog = await new AxeBuilder({ page }).include('#jawde-dialog').analyze();
-  assert.deepEqual(dialog.violations.map((v) => v.id), []);
+  const f = await focused(page);
+  assert.deepEqual([f.tag, f.inDialog], ['A', true]);
+  assert.match(f.text, /^Trip plan/);
+  assert.deepEqual(await page.$$eval('#jawde-dialog li', (lis) => lis.map((li) => li.textContent)),
+    ['Trip plan, 2 hours ago', 'Soup recipe, 2 days ago', 'Tomato care, in Garden, 5 minutes ago']);
+  await heard(page, /^3 chats\.$/);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'jawde-filter');
+  await page.keyboard.type('trip');
+  await heard(page, /^1 chat\.$/);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/chat/c1');
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2');
+  assert.equal((await focused(page)).pos, '4');
+  assert.equal(await page.$('#jawde-dialog[open]'), null);
+  await page.close();
+});
+
+test('Escape closes a list and puts her back where she was', async () => {
+  const page = await open('/new');
+  await keys(page, 'M');
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('#jawde-dialog[open]'), null);
+  assert.equal((await focused(page)).testid, 'chat-input');
+  await page.close();
+});
+
+test('any other JAWDE key closes an open list and does its own job', async () => {
+  const page = await open('/chat/c1');
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  await keys(page, 'M');
+  assert.equal(await page.$('#jawde-dialog[open]'), null);
+  assert.equal((await focused(page)).testid, 'chat-input');
+  await keys(page, 'P');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  await keys(page, 'L');
+  assert.equal((await focused(page)).pos, '4');
+  await page.close();
+});
+
+test('projects list leaves out archived ones and opens the project', async () => {
+  const page = await open('/new');
+  await keys(page, 'P');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  assert.deepEqual(await page.$$eval('#jawde-dialog li a', (as) => as.map((a) => a.firstChild.textContent)), ['Garden', 'Taxes']);
+  await heard(page, /^2 projects\.$/);
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/project/p1');
+  await heard(page, /^Project Garden\.$/);
+  await page.close();
+});
+
+test('when the lists cannot load, she hears so and gets a link to claude.ai\'s own page', async () => {
+  apiDown = true;
+  const page = await open('/new');
+  await keys(page, 'C');
+  await heard(page, /^Recent chats didn't load\.$/);
+  const f = await focused(page);
+  assert.deepEqual([f.text, f.inDialog], ['Chats page', true]);
+  apiDown = false;
+  await keys(page, 'C');
+  await heard(page, /^3 chats\.$/);
+  await page.close();
+});
+
+test('speech held while a claude.ai menu hides JAWDE is spoken when the menu closes', async () => {
+  const page = await open('/new');
+  await page.evaluate(() => document.getElementById('jawde-root').setAttribute('aria-hidden', 'true'));
+  await keys(page, 'X');
+  await page.waitForTimeout(300);
+  await neverHeard(page, /Not replying/);
+  await page.evaluate(() => document.getElementById('jawde-root').removeAttribute('aria-hidden'));
+  await heard(page, /^Not replying\.$/);
+  await page.close();
+});
+
+test('help lists the eight keys and the JAWS reading tips', async () => {
+  const page = await open('/new');
+  await keys(page, 'H');
+  assert.equal(await page.$eval('#jawde-dialog h1', (x) => x.textContent), 'JAWDE keys');
+  assert.equal(await page.$$eval('#jawde-dialog ul:first-of-type li', (lis) => lis.length), 8);
+  assert.equal((await focused(page)).inDialog, true);
+  await page.close();
+});
+
+test('JAWDE\'s own lists pass an axe accessibility scan', async () => {
+  const page = await open('/new');
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  const r = await new AxeBuilder({ page }).include('#jawde-dialog').analyze();
+  assert.deepEqual(r.violations.map((v) => v.id), []);
+  await keys(page, 'H');
+  const help = await new AxeBuilder({ page }).include('#jawde-dialog').analyze();
+  assert.deepEqual(help.violations.map((v) => v.id), []);
+  await page.close();
+});
+
+test('picking the chat she is already in takes her to its latest reply and leaves nothing pending', async () => {
+  const page = await open('/chat/c1');
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2');
+  assert.equal((await focused(page)).pos, '4');
+  await keys(page, 'N');
+  await heard(page, /^New chat\.$/);
+  await page.waitForTimeout(4500);
+  await neverHeard(page, /No reply yet/);
+  await page.close();
+});
+
+test('a chat with no sidebar link opens by full page load and still lands on its latest reply', async () => {
+  const page = await open('/new');
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  await page.click('#jawde-dialog a[href="/chat/c3"]');
+  await page.waitForURL('**/chat/c3');
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2', null, { timeout: 8000 });
+  assert.match((await focused(page)).text, /^Claude responded: Uneven watering/);
+  await page.close();
+});
+
+test('a key pressed while a chat is still opening cancels the landing', async () => {
+  const page = await open('/new');
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog[open] a');
+  await page.click('#jawde-dialog a[href="/chat/c2"]'); // a chat with no messages yet: landing keeps waiting
+  await page.waitForURL('**/chat/c2');
+  await keys(page, 'M');
+  await page.waitForTimeout(4800);
+  assert.equal((await focused(page)).testid, 'chat-input');
+  await neverHeard(page, /No reply yet/);
+  await page.close();
+});
+
+test('when the address changes well before Claude starts, it is still the same chat, and L still waits', async () => {
+  const page = await open('/new?earlynav');
+  await keys(page, 'M');
+  await page.keyboard.type('Early');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/chat/new1');
+  await keys(page, 'L');
+  await heard(page, /^Waiting\.$/);
+  await page.waitForSelector('[aria-label="Stop response"]');
+  await idle(page);
+  await page.waitForFunction(() => document.activeElement.tagName === 'H2');
+  await neverHeard(page, /New one|No reply yet/);
+  await page.close();
+});
+
+test('a list that finishes loading after she left it stays silent', async () => {
+  apiDelay = 1200;
+  const page = await open('/new');
+  await keys(page, 'C');
+  await keys(page, 'M');
+  await page.keyboard.type('hello');
+  await page.waitForTimeout(3500); // two API calls at 1.2 s each, then some
+  await neverHeard(page, /chats\./);
+  assert.equal((await focused(page)).testid, 'chat-input');
+  await page.close();
+});
+
+test('claude.ai status text stuck from an earlier reply does not silence JAWDE', async () => {
+  const page = await open('/new?stalestatus');
+  await ask(page, 'Hi');
+  await heard(page, /^Replying\.$/);
+  await heard(page, /^Reply ready\. Alt Shift L\.$/);
+  await page.close();
+});
+
+test('a finished status left from an earlier reply does not silence the next one', async () => {
+  const page = await open('/new');
+  await ask(page, 'First');
+  await idle(page);
+  await page.evaluate(() => window.__quiet());
+  await ask(page, 'Second');
+  await heard(page, /^Reply ready\. Alt Shift L\.$/);
+  await page.close();
+});
+
+test('an edit box earlier in the page never wins over the message box', async () => {
+  const page = await open('/chat/c1?editbox');
+  await keys(page, 'M');
+  assert.equal((await focused(page)).testid, 'chat-input');
+  await page.close();
+});
+
+test('if the page drops JAWDE\'s nodes, they come back and speech still works', async () => {
+  const page = await open('/new');
+  await page.evaluate(() => document.getElementById('jawde-root').remove());
+  await page.evaluate(() => document.body.append(document.createElement('div')));
+  await page.waitForSelector('#jawde-root', { state: 'attached' });
+  await keys(page, 'X');
+  await heard(page, /^Not replying\.$/);
   await page.close();
 });
