@@ -23,13 +23,19 @@
      latenav (URL changes after Claude starts), earlynav (URL changes well before Claude starts),
      stalestatus (claude.ai's status stuck on old text), editbox (an edit box above the composer),
      virtual (long chat, only nearby rows mounted), h3 (reply headings are h3, hidden while streaming, as on claude.ai now),
-     speed=<ms per streamed chunk>. -->
+     speed=<ms per streamed chunk>, pause=<ms> (the reply stops streaming mid-way, as in thinking or tool use, while Stop stays),
+     menu (a Model button opening a claude.ai-style modal menu that hides the rest of the page and traps focus),
+     livedictation (dictated words land in the box while dictation is still on),
+     statusdelay=<ms> (claude.ai sets its end-of-reply status 300, 400 or 2000 ms late; default 400),
+     error (the reply ends in an error), nomic (no microphone permission yet), dictoff (dictation unavailable),
+     enterline (her setting: Enter adds a new line, Ctrl+Enter sends). -->
 <nav aria-label="Sidebar">
   <a href="/new" data-testid="new-chat-trigger">New chat</a>
   <a href="/projects">Projects</a>
   <a href="/recents">Chats</a>
   <h2>Recents</h2>
   <ul><li><a href="/chat/c1">Trip plan</a></li><li><a href="/chat/c2">Soup recipe</a></li></ul>
+  <button type="button" aria-label="Stop">Stop</button>
 </nav>
 <main>
   <div data-testid="page-header"></div>
@@ -57,12 +63,21 @@
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
   const ROW = 220;
 
+  // claude.ai's editor keeps its text in paragraphs; an empty one holds a <br>.
+  const clear = () => { input.innerHTML = '<p><br></p>'; };
+  clear();
+  // Dictation passes through "Connecting…" and "Finishing dictation…", as on claude.ai.
   if (!flag('nodictation')) {
-    const b = el('<button type="button" aria-label="Dictate">Dictate</button>');
+    const b = el(`<button type="button" aria-label="${flag('nomic') ? 'Turn on microphone' : 'Dictate'}"${flag('dictoff') ? ' disabled' : ''}>Dictate</button>`);
+    const set = (label, pressed) => { b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(pressed)); };
     b.onclick = () => {
+      if (flag('nomic')) return; // Chrome asks for the microphone; nothing changes until she answers
       const on = b.getAttribute('aria-pressed') !== 'true';
-      b.setAttribute('aria-pressed', String(on));
-      if (!on) { input.textContent += 'dictated words'; input.dispatchEvent(new Event('input')); }
+      set(on ? 'Connecting…' : 'Finishing dictation…', !on);
+      setTimeout(() => {
+        set(on ? 'Stop dictation' : 'Dictate', on);
+        if (on === flag('livedictation')) { input.lastElementChild.textContent = input.textContent.trim() + 'dictated words'; input.dispatchEvent(new Event('input', { bubbles: true })); }
+      }, 300);
     };
     fieldset.insertBefore(b, fieldset.querySelector('[aria-label="Microphone settings"]'));
   }
@@ -73,7 +88,7 @@
 
   function rowHtml(t, i) {
     const n = i + 1, of = turns.length;
-    const live = streaming && streaming.i === i;
+    const live = streaming && streaming.i === i && !streaming.paused;
     const hx = flag('h3') && !t.user ? 'h3' : 'h2';
     const h2 = flag('bare') || (flag('late') && t.fresh) ? '' :
       `<${hx} class="sr-only"${live && flag('h3') ? ' aria-hidden="true"' : ''}>${t.user ? 'You said: ' + t.text.slice(0, 40) : 'Claude responded: ' + t.text.replace(/<[^>]+>/g, ' ').trim().slice(0, 30)}</${hx}>`;
@@ -145,7 +160,11 @@
   addEventListener('popstate', render);
 
   input.addEventListener('input', () => { send.disabled = !input.textContent.trim(); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || (flag('enterline') && !e.ctrlKey)) return;
+    e.preventDefault();
+    submit();
+  });
   send.addEventListener('click', submit);
 
   if (flag('stalestatus')) status.textContent = 'Claude is responding';
@@ -155,7 +174,7 @@
   function submit() {
     const text = input.textContent.trim();
     if (!text || streaming) return;
-    input.textContent = '';
+    clear();
     send.disabled = true;
     const startsChat = !location.pathname.startsWith('/chat/');
     const go = () => {
@@ -178,21 +197,55 @@
     if (!quiet) status.textContent = 'Claude is responding';
     const stop = el('<button type="button" aria-label="Stop response">Stop</button>');
     send.replaceWith(stop);
-    stop.onclick = finish;
+    stop.onclick = () => finish('Claude’s response was interrupted.');
     if (startsChat && flag('latenav')) setTimeout(go, 300);
     let i = 0;
     streaming.timer = setInterval(() => {
+      if (streaming.paused) return;
+      if (i === 2 && q.has('pause') && !streaming.didPause) {
+        streaming.paused = streaming.didPause = true;
+        renderFeed();
+        setTimeout(() => { if (streaming) { streaming.paused = false; renderFeed(); } }, +q.get('pause'));
+        return;
+      }
       if (i < REPLY.length) { turns[streaming.i].text += REPLY[i++]; renderFeed(); return; }
-      finish();
+      finish(flag('error') ? 'Claude’s response stopped with an error' : 'Claude finished the response');
     }, +(q.get('speed') || 150));
     }
-    function finish() {
+    function finish(said) {
       clearInterval(streaming.timer);
       streaming = null;
       renderFeed();
-      if (!quiet) status.textContent = 'Claude finished the response';
+      setTimeout(() => { if (!quiet) status.textContent = said; }, +(q.get('statusdelay') ?? 400));
       document.querySelector('[aria-label="Stop response"]').replaceWith(send);
     }
+  }
+
+  // claude.ai's menus (Radix): the rest of the page gets aria-hidden, focus is trapped, Escape closes.
+  if (flag('menu')) {
+    const trigger = el('<button type="button" aria-haspopup="menu" aria-expanded="false">Model</button>');
+    fieldset.append(trigger);
+    let menu = null, hid = [];
+    const trap = (e) => { if (menu && !menu.contains(e.target)) menu.querySelector('[role="menuitem"]').focus(); };
+    const close = () => {
+      if (!menu) return;
+      menu.remove(); menu = null;
+      hid.forEach((x) => x.removeAttribute('aria-hidden')); hid = [];
+      document.removeEventListener('focusin', trap, true);
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.focus();
+    };
+    trigger.onclick = () => {
+      if (menu) return close();
+      menu = el('<div role="menu" aria-label="Model"><div role="menuitem" tabindex="-1">Opus</div><div role="menuitem" tabindex="-1">Sonnet</div></div>');
+      menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+      document.body.append(menu);
+      hid = [...document.body.children].filter((x) => x !== menu && x.getAttribute('aria-hidden') !== 'true');
+      hid.forEach((x) => x.setAttribute('aria-hidden', 'true'));
+      trigger.setAttribute('aria-expanded', 'true');
+      menu.querySelector('[role="menuitem"]').focus();
+      document.addEventListener('focusin', trap, true);
+    };
   }
 
   window.__rerender = renderFeed;

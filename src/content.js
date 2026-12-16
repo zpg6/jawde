@@ -15,15 +15,20 @@
     streaming: '[data-is-streaming="true"], [role="article"][aria-label="Currently streaming message"]',
     // Lists are tried in order, so the first entry wins over an edit box earlier in the page.
     composer: ['[data-testid="chat-input"]', 'div.ProseMirror[contenteditable="true"]', '[contenteditable="true"][aria-label*="prompt" i]', 'main textarea'],
-    stop: ['button[aria-label="Stop response" i]', 'button[aria-label="Stop" i]'],
-    dictate: ['button[aria-label="Dictate" i]', 'button[aria-label*="dictat" i]'],
+    stop: ['button[aria-label="Stop response" i]'],
+    // claude.ai's dictation button changes its name with its state.
+    dictate: ['button[aria-label="Dictate" i]', 'button[aria-label="Stop dictation" i]', 'button[aria-label="Turn on microphone" i]',
+      'button[aria-label^="Connecting" i]', 'button[aria-label^="Finishing dictation" i]'],
     title: '[data-testid="page-header"]',
     // A message's hidden heading is h2 or h3 depending on where the chat sits; JAWDE reads them all as level 2.
     heading: 'h2, h3, [role="heading"]',
     named: /^(you said|claude responded)/i,
   };
   // claude.ai's own spoken status. While it talks, JAWDE stays quiet.
-  const NATIVE = { responding: /claude is responding/i, finished: /claude finished/i };
+  const NATIVE = {
+    responding: /claude is responding|still working on it|still creating a response|checking for a response/i,
+    finished: /claude finished|stopped with an error|was interrupted|couldn.t finish/i,
+  };
 
   const KEYS = new Map(globalThis.JAWDE_KEYS.map((k) => [k.code, k]));
   const ours = (n) => !!n.closest?.('#jawde-root, #jawde-dialog');
@@ -168,36 +173,45 @@
       if (!box) return say('No message box.');
       refocus(box);
       said.textContent = 'In the message box.';
-      if (box.isContentEditable) getSelection().collapse(box, box.childNodes.length);
+      // The caret goes after the last word, inside the editor's last paragraph.
+      if (box.isContentEditable) {
+        let n = box;
+        while (n.lastChild && n.lastChild.nodeName !== 'BR') n = n.lastChild;
+        getSelection().collapse(n, n.nodeType === 3 ? n.length : n.childNodes.length - (n.lastChild ? 1 : 0));
+      }
     },
     latest() {
       if (!busy() && !sendPending()) return goToLatest();
       armed = true;
       say('Waiting.');
     },
-    dictate() {
-      const b = find(SEL.dictate);
-      if (!b) {
-        actions.message();
-        return say('No dictation here. Windows+H dictates.');
-      }
+    async dictate() {
       // Dictated words land in the message box, so she does too, ready to press Enter.
       if (!composer()?.contains(document.activeElement)) actions.message();
+      const b = find(SEL.dictate);
+      if (!b) return say('No dictation here. Windows+H dictates.');
+      if (b.disabled || b.getAttribute('aria-disabled') === 'true') return say('Dictation is off here. Windows+H dictates.');
       b.click();
-      setTimeout(() => {
-        const now = find(SEL.dictate);
-        const on = now?.getAttribute('aria-pressed') === 'true' || /stop/i.test(now?.getAttribute('aria-label') || '');
-        say(on ? 'Dictating.' : 'Dictation off.');
-      }, 300);
+      // Starting and stopping pass through "Connecting…" and "Finishing dictation…".
+      let now;
+      for (const end = Date.now() + 3000; Date.now() < end;) {
+        await wait(150);
+        now = find(SEL.dictate);
+        if (!/connecting|finishing/i.test(now?.getAttribute('aria-label') || '')) break;
+      }
+      const label = now?.getAttribute('aria-label') || '';
+      if (/turn on microphone/i.test(label)) return say('Allow the microphone. Alt Shift A.');
+      say(now?.getAttribute('aria-pressed') === 'true' || /^stop/i.test(label) ? 'Dictating.' : 'Dictation off.');
     },
     stop() {
       const b = find(SEL.stop);
       if (!b) return say('Not replying.');
-      armed = false;
+      if (episode) episode.stopped = true;
       b.click();
-      say('Stopped.');
+      const at = Date.now();
+      afterNative(at, 'Stopped.');
     },
-    newChat() { armed = false; go('/new', false); },
+    newChat() { go('/new', false); },
     chats() { list('chats'); },
     projects() { list('projects'); },
     help() { openHelp(); },
@@ -214,17 +228,31 @@
     acts++;
     pressed.textContent = `Alt+Shift+${k.key} · ${k.label}`;
     said.textContent = '';
+    // Any other key is a new errand; only Alt+Shift+L keeps her waiting for the reply.
+    if (k.action !== 'latest') armed = false;
     if (dialog.open && k.action !== 'chats' && k.action !== 'projects') closeDialog(false);
-    actions[k.action]();
+    // A claude.ai menu hides the rest of the page, JAWDE included: close it as Escape would,
+    // or else act once it closes, unless she has pressed another key by then.
+    const covered = () => !!root.closest('[aria-hidden="true"], [inert]');
+    if (!covered()) return actions[k.action]();
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    const stamp = acts;
+    (async () => {
+      for (const end = Date.now() + 10000; covered() && Date.now() < end;) await wait(100);
+      if (!covered() && stamp === acts) actions[k.action]();
+    })();
   }, true);
 
   document.addEventListener('keydown', (e) => {
-    if (!e.target.closest?.(SEL.composer.join())) return;
-    // Enter sends; claude.ai may change the address before Claude visibly starts.
-    if (e.key === 'Enter' && !e.shiftKey && e.target.textContent.trim()) sentAt = Date.now();
-    // Typing a new message means she is not waiting on the reply any more.
-    else if (armed && e.key.length === 1 && !e.altKey) armed = false;
+    const box = e.target.closest?.(SEL.composer.join());
+    // Enter sends, unless her setting makes it a new line; the box empties when it sends.
+    // claude.ai may change the address before Claude visibly starts.
+    if (!box || e.key !== 'Enter' || e.shiftKey || !box.textContent.trim()) return;
+    sentAt = Date.now();
+    setTimeout(() => { if (box.textContent.trim()) sentAt = 0; }, 400);
   }, true);
+  // Writing the next message, typed or dictated, means she is not waiting on the reply any more.
+  document.addEventListener('input', (e) => { if (armed && e.target.closest?.(SEL.composer.join())) armed = false; }, true);
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-testid="chat-input-send"]')) sentAt = Date.now(); }, true);
 
   function go(path, land) {
@@ -281,7 +309,8 @@
 
   // ---------- the list dialog ----------
   // Its parts are made once: JAWS only speaks a status region that was already there.
-  const dialogTitle = h('h1', { id: 'jawde-dialog-title' });
+  // The title names the dialog; JAWS says that name on entry, so the heading itself stays silent.
+  const dialogTitle = h('h1', { id: 'jawde-dialog-title', attrs: { 'aria-hidden': 'true' } });
   const dialogStatus = h('p', { attrs: { role: 'status' } });
   const dialogBody = h('div');
   const dialog = h('dialog', { id: 'jawde-dialog', attrs: { 'aria-labelledby': 'jawde-dialog-title' } },
@@ -329,23 +358,24 @@
     };
     filter.addEventListener('input', fill);
     fill();
-    (ul.querySelector('a') || filter).focus();
+    // If she already started typing a filter, she stays in it.
+    if (!filter.value) (ul.querySelector('a') || filter).focus();
   }
   const link = (path, name, note, land = false) => h('a', { href: path, textContent: name, onclick: (e) => { e.preventDefault(); go(path, land); } },
     note ? h('span', { className: 'jawde-note', textContent: `, ${note}` }) : '');
 
   function openHelp() {
-    const intro = h('p', { tabIndex: -1, textContent: 'Every JAWDE key is Alt plus Shift plus one letter.' });
-    openDialog('JAWDE keys', intro,
-      h('ul', {}, ...globalThis.JAWDE_KEYS.map((k) => h('li', { textContent: `Alt Shift ${k.key}: ${k.help}` }))),
+    const keys = globalThis.JAWDE_KEYS.map((k) => h('li', { textContent: `Alt Shift ${k.key}: ${k.help}` }));
+    keys[0].tabIndex = -1;
+    openDialog('JAWDE keys', h('ul', {}, ...keys),
       h('h2', { textContent: 'Reading with JAWS' }),
       h('ul', {},
         h('li', { textContent: 'After Alt Shift L, Down Arrow reads the reply line by line. Say All reads it all: Insert+Down Arrow, or Caps Lock+A on a laptop.' }),
-        h('li', { textContent: 'Every message starts with a level 2 heading. 2 moves to the next message, Shift+2 to the one before. Insert+F6 lists them. In JAWS 2027, H also moves between replies.' }),
+        h('li', { textContent: 'Every message starts with a level 2 heading. 2 moves to the next message, Shift+2 to the one before. Insert+F6 lists them.' }),
         h('li', { textContent: 'Control stops speech. Escape closes this list.' }),
         h('li', { textContent: 'If a key does nothing, press Insert+3 (Caps Lock+3 on a laptop) and then the key.' }),
         h('li', { textContent: 'The first time you dictate, Chrome asks to use the microphone. Alt Shift A goes to that question.' })));
-    intro.focus();
+    keys[0].focus();
   }
 
   // ---------- helper's strip: what JAWDE last said, for the person sitting beside her ----------
@@ -365,14 +395,21 @@
   let pending = 0;
 
   // When claude.ai's own status last changed to each of its messages. Only a change is spoken by JAWS.
-  const nativeAt = { responding: 0, finished: 0 };
+  // `any`: the last time claude.ai's status said anything she could hear.
+  const nativeAt = { responding: 0, finished: 0, any: 0 };
   function heardNative(records) {
     for (const r of records) {
       const s = (r.target.nodeType === 3 ? r.target.parentElement : r.target)?.closest('[role="status"], [aria-live]');
-      if (!s || ours(s) || s.getAttribute('aria-live') === 'off' || s.closest('[aria-hidden="true"]')) continue;
+      if (!s || ours(s) || s.getAttribute('aria-live') === 'off' || s.closest('[aria-hidden="true"]') || !s.textContent.trim()) continue;
+      if (dialog.open) continue; // behind JAWDE's open list, JAWS can't hear it
+      nativeAt.any = Date.now();
       for (const k in NATIVE) if (NATIVE[k].test(s.textContent)) nativeAt[k] = Date.now();
     }
   }
+  // claude.ai announces a reply's end itself, up to 2 s after it; JAWDE speaks only if it doesn't.
+  // Behind JAWDE's open list claude.ai can't be heard, so JAWDE speaks at once.
+  const afterNative = (since, text) => (dialog.open ? say(text)
+    : setTimeout(() => { if (nativeAt.finished < since && !episode) say(text); }, 2300));
 
   function tick() {
     pending = 0;
@@ -413,7 +450,7 @@
     // Armed, but nothing is coming: no reply running and none just sent.
     if (armed && !episode && !now && !sendPending()) armed = false;
     if (!episode) return;
-    if (now && Date.now() - episode.nudged > 30000) { episode.nudged = Date.now(); say('Still working.'); }
+    if (now && Date.now() - Math.max(episode.nudged, nativeAt.any) > 30000) { episode.nudged = Date.now(); say('Still working.'); }
     if (!now && !finishing) finishing = setTimeout(finish, 700);
   }
 
@@ -430,7 +467,7 @@
     episode = null;
     sentAt = 0;
     if (armed) { armed = false; goToLatest(); }
-    else if (nativeAt.finished < ep.started) say('Reply ready. Alt Shift L.');
+    else if (!ep.stopped) afterNative(ep.started, 'Reply ready. Alt Shift L.');
   }
 
   new MutationObserver((records) => {

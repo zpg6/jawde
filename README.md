@@ -28,13 +28,13 @@ Pressing a key again repeats it. Alt+Shift+L a second time brings you back to th
 3. Press **Down Arrow** to read line by line, or Say All to hear the whole reply: Insert+Down Arrow, or Caps Lock+A on a laptop. Control stops speech.
 4. **Alt+Shift+M** to write the next message.
 
-If you start typing instead of waiting, JAWDE stays out of your way. When the reply is done, claude.ai says "Claude finished the response", and Alt+Shift+L takes you to it. On long replies, JAWDE says "Still working." every 30 seconds.
+If you start typing instead of waiting, JAWDE stays out of your way. When the reply is done, claude.ai says "Claude finished the response", and Alt+Shift+L takes you to it. On long replies, JAWDE says "Still working." if 30 seconds pass with nothing said.
 
 To pick up an older chat, press **Alt+Shift+C**. Arrow to the chat and press Enter; you land on its latest reply. The filter box is one Shift+Tab above the first chat. To work in a project, press **Alt+Shift+P** and press Enter on it. On the project page, Alt+Shift+M starts a chat in that project. Escape closes a list.
 
 ## JAWS tips
 
-- Each message starts with a level 2 heading, "You said" or "Claude responded". 2 moves to the next message, Shift+2 to the previous one, and Insert+F6 lists them all. In JAWS 2027, H also moves between replies. JAWDE moves the headings inside Claude's replies down to level 3 and below, so 2 skips over them.
+- Each message starts with a level 2 heading, "You said" or "Claude responded". 2 moves to the next message, Shift+2 to the previous one, and Insert+F6 lists them. In a long chat claude.ai keeps only the nearby messages on the page; a "Load earlier messages" button above the first one brings in more. JAWDE moves the headings inside Claude's replies down to level 3 and below, so 2 skips over them.
 - If JAWS takes one of these keys for itself, press Insert+3 (Caps Lock+3 on a laptop) and then the key. Insert+1 followed by the key tells you whether JAWS already uses it.
 - The first time you dictate, Chrome asks for the microphone. Alt+Shift+A takes you to that question.
 - If claude.ai has no Dictate button, Alt+Shift+D takes you to the message box and reminds you that Windows+H starts Windows voice typing.

@@ -275,7 +275,7 @@ test('typing a new message after Alt+Shift+L cancels the wait, so focus is never
 });
 
 test('Alt+Shift+X stops a reply, and says so when there is nothing to stop', async () => {
-  const page = await open('/new?speed=400');
+  const page = await open('/new?speed=400&nostatus');
   await ask(page, 'Long one');
   await keys(page, 'X');
   await heard(page, /^Stopped\.$/);
@@ -431,6 +431,24 @@ test('speech held while a claude.ai menu hides JAWDE is spoken when the menu clo
   await neverHeard(page, /Not replying/);
   await page.evaluate(() => document.getElementById('jawde-root').removeAttribute('aria-hidden'));
   await heard(page, /^Not replying\.$/);
+  await page.close();
+});
+
+test('after a stop claude.ai announces itself, JAWDE adds nothing, and no "Reply ready" follows', async () => {
+  const page = await open('/new?speed=400');
+  await ask(page, 'Long one');
+  await keys(page, 'X');
+  await page.waitForTimeout(3500);
+  await neverHeard(page, /Stopped|Reply ready/);
+  await page.close();
+});
+
+test('claude.ai announcing the end 2 s late is not doubled by "Reply ready"', async () => {
+  const page = await open('/new?statusdelay=2000');
+  await ask(page, 'Hi');
+  await idle(page);
+  await page.waitForTimeout(4000);
+  await neverHeard(page, /Reply ready/);
   await page.close();
 });
 
