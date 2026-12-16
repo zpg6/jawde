@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "JAWDE: Claude for JAWS",
   "short_name": "JAWDE",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Makes claude.ai simple with the JAWS screen reader: eight Alt+Shift keys to write, dictate, reach Claude's reply, and open chats and projects.",
   "content_scripts": [
     {
