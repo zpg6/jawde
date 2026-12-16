@@ -1,6 +1,8 @@
 // Talks to the test Chromium's claude.ai tab through its DevTools port (CI only).
 //   node test/jaws/cdp.mjs open <url>    load JAWDE's own files with every page, then open the url
 //                                        (a start-up url stays pending while the DevTools port is open)
+//   node test/jaws/cdp.mjs keys M         Alt+Shift+M as trusted key events in the page
+//   node test/jaws/cdp.mjs type "<text>"  type text, then Enter
 //   node test/jaws/cdp.mjs "<expression>"  print the expression's value
 import { readFileSync } from 'node:fs';
 
@@ -23,6 +25,18 @@ ws.onopen = async () => {
     await call('Page.addScriptToEvaluateOnNewDocument', { source: code });
     await call('Page.navigate', { url: process.argv[3] });
     console.log(`opened ${process.argv[3]} with JAWDE`);
+  } else if (arg === 'keys') {
+    const k = process.argv[3];
+    const ev = { modifiers: 1 | 8, key: k, code: `Key${k}`, windowsVirtualKeyCode: k.charCodeAt(0) };
+    await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+    console.log(`pressed Alt+Shift+${k}`);
+  } else if (arg === 'type') {
+    await call('Input.insertText', { text: process.argv[3] });
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+    await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+    console.log('typed and sent');
   } else {
     const r = await call('Runtime.evaluate', { expression: arg, returnByValue: true });
     console.log(JSON.stringify(r.result.value ?? r.exceptionDetails?.text));

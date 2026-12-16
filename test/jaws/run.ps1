@@ -139,8 +139,11 @@ function Mark($name) { $jaws.SayString("Step $name.", $false) | Out-Null; Start-
 function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name"; Mark $name; & $act; Start-Sleep 3; Page; Shot "chrome-$name" }
 
 Step 'open' { }
-foreach ($k in 'm', 'l', 'h') { Step "alt-shift-$k" { Key "%+$k" }; if ($k -eq 'h') { Key '{ESC}' } }
-Step 'conversation' { Key '%+m'; Key 'What is a good name for a cat?{ENTER}'; Key '%+l'; Start-Sleep 6 }
+# Windows' Alt+Shift (its keyboard-language switch) swallows program-typed Alt+Shift keys, so they go to
+# the page as trusted key events over DevTools; JAWS has no Alt+Shift keys of its own to miss.
+function PageKey($k) { node test/jaws/cdp.mjs keys $k; Start-Sleep 3 }
+foreach ($k in 'M', 'L', 'H') { Step "alt-shift-$k" { PageKey $k }; if ($k -eq 'H') { Key '{ESC}' } }
+Step 'conversation' { PageKey 'M'; node test/jaws/cdp.mjs type 'What is a good name for a cat?'; Start-Sleep 1; PageKey 'L'; Start-Sleep 6 }
 Mark 'end'
 Ready $claude $deskOk 'saving the history'
 $all = Dump
