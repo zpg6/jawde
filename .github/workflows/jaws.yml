@@ -1,40 +1,51 @@
 # Real JAWS on a GitHub Windows runner, run by hand: gh workflow run jaws.yml
-# JAWS runs in its 40-minute demo mode, which needs no license.
+# JAWS runs in its 40-minute demo mode. Its Remote Command Server (the W3C AT Driver protocol)
+# hands us everything it says as text, the way W3C ARIA-AT tests screen readers.
 name: jaws
 on: workflow_dispatch
 
 jobs:
-  probe:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  speech:
+    runs-on: windows-2025
+    timeout-minutes: 35
     steps:
-      - name: Install JAWS (demo mode)
-        shell: pwsh
-        run: |
-          $url = 'https://software.vfo.digital/JAWS/2027/2027.2610.428.400/69A563A5-77C2-47CE-A500-3388CFF30F91/J2027.2610.428.400-any.exe'
-          Invoke-WebRequest $url -OutFile jaws.exe
-          (Get-Item jaws.exe).Length
-          $p = Start-Process .\jaws.exe -ArgumentList '/Type','silent' -PassThru -Wait
-          "installer exit: $($p.ExitCode)"
-          Get-ChildItem 'C:\Program Files\Freedom Scientific' -Recurse -Filter jfw.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+      - uses: actions/checkout@v4
 
-      - name: What the runner offers
+      # Runners have no sound card, and JAWS needs one.
+      - name: Virtual sound card (Scream)
         shell: pwsh
         run: |
-          "OS: $((Get-CimInstance Win32_OperatingSystem).Caption)"
-          "Session: $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive: $([Environment]::UserInteractive)"
-          query user 2>&1
-          Get-CimInstance Win32_SoundDevice | Select-Object Name, Status
-          Get-Service Audiosrv | Select-Object Status
+          Start-Service audio*
+          Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/3.6/Scream3.6.zip -OutFile C:\Scream.zip
+          Expand-Archive C:\Scream.zip C:\Scream
+          $cert = (Get-AuthenticodeSignature C:\Scream\Install\driver\Scream.sys).SignerCertificate
+          $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add($cert); $store.Close()
+          cd C:\Scream\Install\driver
+          C:\Scream\Install\helpers\devcon install Scream.inf *Scream
 
-      - name: Start JAWS and talk to it
+      - name: Install JAWS with its Remote Command Server
         shell: pwsh
         run: |
-          $jfw = Get-ChildItem 'C:\Program Files\Freedom Scientific' -Recurse -Filter jfw.exe | Select-Object -First 1
-          Start-Process $jfw.FullName -ArgumentList '/default'
-          Start-Sleep 25
-          Get-Process | Where-Object { $_.Name -match 'jfw|fsSynth|jhookldr|fs' } | Select-Object Name, Id, SessionId
-          try { $j = New-Object -ComObject FreedomSci.JawsApi; "SayString: $($j.SayString('JAWDE probe', $false))" } catch { "COM: $_" }
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest 'https://software.vfo.digital/JAWS/2027/2027.2610.428.400/69A563A5-77C2-47CE-A500-3388CFF30F91/J2027.2610.428.400-any.exe' -OutFile C:\jaws.exe
+          # Read by the installer from beside it: install silently, with the command server.
+          "[options]`r`nSilentInstall=1`r`n[JAWS]`r`nMSIProperties=REMOTECOMMANDSERVER=1" | Set-Content C:\additionalsettings.ini
+          Start-Process C:\jaws.exe -Wait
+          $dir = (Get-ChildItem 'C:\Program Files\Freedom Scientific\JAWS' -Directory | Select-Object -Last 1).FullName
+          "JAWS_DIR=$dir" >> $env:GITHUB_ENV
+          Get-ChildItem $dir -Filter RemoteCommandServer.dll | Select-Object -ExpandProperty FullName
+
+      - name: Start JAWS and wait for its command server
+        shell: pwsh
+        run: |
+          Start-Process "$env:JAWS_DIR\jfw.exe" -ArgumentList '/startrcs'
+          foreach ($i in 1..40) { if ((Test-NetConnection localhost -Port 9002 -WarningAction SilentlyContinue).TcpTestSucceeded) { "up after $($i*3) s"; exit 0 }; Start-Sleep 3 }
+          'command server never came up'; exit 1
+
+      - name: Listen to JAWS
+        shell: pwsh
+        run: node tools/at-driver-listen.mjs 60 | Tee-Object speech.txt
 
       - name: Screenshot
         if: always()
@@ -49,8 +60,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe
+          name: jaws
           path: |
             screen.png
-            C:\ProgramData\Freedom Scientific\**\*.log
+            speech.txt
           if-no-files-found: ignore
