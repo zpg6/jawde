@@ -241,6 +241,14 @@ if ($Only -eq 'demo') {
 	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
 	Stop-Process -Id $trk.Id
 	Mark 'end'
+	# Narration for the edit, so the video speaks for itself: JAWS says each title card and key on its own,
+	# between "narrate: <id>" and "narrated" marks, and the edit cuts the clips from jaws.wav.
+	$narration = Get-Content test/jaws/narration.json -Raw | ConvertFrom-Json
+	foreach ($n in $narration.PSObject.Properties) {
+		Close-Popups; Mark "narrate: $($n.Name)"
+		$jaws.SayString($n.Value, $false) | Out-Null
+		Start-Sleep -Milliseconds (1200 + 75 * $n.Value.Length); Mark 'narrated'
+	}
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
 	if ($aud.HasExited) { "audio recorder exited early ($($aud.ExitCode)):"; Get-Content C:\demo\scream.err } else { Stop-Process -Id $aud.Id }
 	# Line the sound up with the picture by their start times, then put them together.

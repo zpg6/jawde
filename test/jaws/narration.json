@@ -1,0 +1,18 @@
+{
+  "title": "JAWDE. claude.ai with the JAWS screen reader.",
+  "before": "Before. Plain JAWS in Chrome, in a ten message chat. Three times speed.",
+  "after": "After. The same question, with JAWDE.",
+  "desktop before": "Before. Plain JAWS in the Claude desktop app. Three times speed.",
+  "desktop after": "After. With JAWDE's JAWS scripts.",
+  "end": "Eight keys, all Alt Shift. M, message box. L, latest reply. D, dictate. X, stop. N, new chat. C, chats. P, projects. H, help.",
+  "Alt Shift M": "Alt Shift M.",
+  "Alt Shift L": "Alt Shift L.",
+  "Alt Shift C": "Alt Shift C.",
+  "Alt Shift H": "Alt Shift H.",
+  "Insert ↓": "Insert, Down Arrow.",
+  "Ctrl": "Control.",
+  "Enter": "Enter.",
+  "Esc": "Escape.",
+  "Shift 2": "Shift 2.",
+  "2": "2."
+}
