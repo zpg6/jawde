@@ -66,13 +66,13 @@ const SUBJECT = { 'wait for the reply': 'last', 'read it all': 'last', 'read the
   'previous message': 'prev', 'next message': 'last', 'older chats': 'dialog', 'help': 'dialog' };
 const TASKBAR = 0, WMAX = Math.floor(((SH - TASKBAR) * 16) / 9 / 2) * 2; // the taskbar auto-hides in takes since 14
 // Say All in Chrome scrolls the page to the top of the chat as JAWS enters it, while JAWS reads on in the
-// reply: these steps hold the picture as it was when they began, with the clock running.
+// reply, sometimes at once: these steps hold the picture from just before they began, with the clock running.
 const STILL = new Set(['read it all', 'read the follow-up']);
 // What the camera frames at t: the subject of the latest action in this part, or nothing before the first one.
 function subject(t, t0) {
   const m = marks.filter((x) => x.t >= t0 && x.t <= t && HUD[x.label]).at(-1), act = m?.label.replace(/^desktop: /, '');
   if (!act) return null;
-  if (STILL.has(act)) t = Math.min(t, m.t + 0.5);
+  if (STILL.has(act)) t = Math.min(t, m.t - 0.3);
   const s = track.filter((k) => k.t <= t && k.t > t - 0.6).at(-1);
   const arts = (s?.arts || []).filter(Boolean);
   return { last: arts.at(-1), prev: arts.at(-2), dialog: s?.dialog }[SUBJECT[act]] || s?.dialog || s?.focus || s?.box || null;
@@ -172,7 +172,7 @@ async function zoomed(t0, t1) {
   const still = acts.flatMap((m, i) => {
     if (!STILL.has(m.label)) return [];
     // The frames after the held one give way to copies of it: the count, and so every later time, stays.
-    const f = Math.round((m.t + 0.5 - t0) * FPS), e = Math.round(((acts[i + 1]?.t ?? t1) - t0) * FPS) - 1;
+    const f = Math.round((m.t - 0.3 - t0) * FPS), e = Math.round(((acts[i + 1]?.t ?? t1) - t0) * FPS) - 1;
     return [`select='not(between(n\\,${f + 1}\\,${e}))',loop=loop=${e - f}:size=1:start=${f},setpts=N/${FPS}/TB,`];
   }).join('');
   let fc = `[0:v]fps=${FPS},${still}sendcmd=f=${out}/parts/cam${n}.txt,crop=${SW}:${SH}:0:0,scale=${OW}:${OH}:flags=lanczos,fps=${FPS}[s${n}];${CLOCK(`[s${n}]`, '')},format=yuv420p${holds.map((o) => `,loop=loop=${o.h}:size=1:start=${o.at}`).join('')}[v0]`;
@@ -198,11 +198,11 @@ await zoomed(at('before'), at('after'));
 chapter('After, in Chrome');
 await card('after', 'After', 'The same chat and question, with JAWDE', 'Chrome · real time', 2.5);
 // Between Chrome closing and the desktop app opening, the Windows desktop is in front and JAWS reads it
-// out ("Desktop, list view, Recycle Bin…"): the cut skips it, measured from take 27.
-await zoomed(at('after'), at('close help') + 2.6);
+// out ("Desktop, list view, Recycle Bin…"): the cut skips it, measured from take 28.
+await zoomed(at('after'), at('close help') + 7);
 chapter('The desktop app');
 await card('desktop after', 'The desktop app', "The same chat and question, with JAWDE's JAWS scripts", 'Desktop · real time', 2.5);
-await zoomed(at('desktop after') + 5, at('end'));
+await zoomed(at('desktop after') + 8.4, at('end'));
 await card('end', 'Eight keys, all Alt+Shift', 'M message · L latest reply · D dictate · X stop · N new chat · C chats · P projects · H help', 'github.com/zpg6/jawde', 5);
 await browser.close();
 writeFileSync(`${out}/chapters.json`, JSON.stringify(chapters, null, 1));

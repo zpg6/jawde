@@ -2,15 +2,15 @@
 
 The [video](https://zpg6.github.io/jawde/) is JAWS 2027 on Windows, recorded as it ran in [the JAWS workflow](../.github/workflows/jaws.yml) (`only=demo`), in real time. The sound is JAWS's own voice at its default speed; JAWS also reads the title cards and names each key. The page is a copy of claude.ai's chat page: a ten-message chat about chickpeas, and she asks one more question. Below is what she pressed and what JAWS said, taken from the recording.
 
-From the page opening to Claude's reply took plain JAWS about 1 minute 50 seconds. With JAWDE it took about 35 seconds, most of it JAWS reading the page as it opened and Claude writing the reply.
+From the page opening to Claude's reply took plain JAWS about 2 minutes. With JAWDE it took about 35 seconds, most of it JAWS reading the page as it opened and Claude writing the reply.
 
 ## Before: plain JAWS in Chrome
 
-**Tab, Tab, Tab…** for 23 seconds. JAWS reads each link on the way (Projects, Chats, Trip plan, Soup recipe…), then "Write your prompt to Claude, edit, type in text."
+**Tab, Tab, Tab…** for 28 seconds. JAWS reads each link on the way (Projects, Chats, Trip plan, Soup recipe…), then "Write your prompt to Claude, edit, type in text."
 
 **She types her question and presses Enter.** "Claude is responding." Then "Claude finished the response."
 
-**Escape, Ctrl+Home, then H, sixteen times**, 67 seconds. "Recents, heading level 2. Weeknight cooking, heading level 2. You said: What can I cook with chickpeas? Claude responded: Chickpeas are very flexible. Ideas…" and on through every message and every heading inside the replies, until "Claude responded: Potato leek soup…, heading level 2."
+**Escape, Ctrl+Home, then H, sixteen times**, 68 seconds. "Recents, heading level 2. Weeknight cooking, heading level 2. You said: What can I cook with chickpeas? Claude responded: Chickpeas are very flexible. Ideas…" and on through every message and every heading inside the replies, until "Claude responded: Potato leek soup…, heading level 2."
 
 ## After: JAWDE in Chrome
 

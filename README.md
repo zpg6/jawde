@@ -8,9 +8,9 @@ JAWDE (JAWS + Claude) adds eight keys to Claude, for writing, dictating, jumping
 
 **Turn the sound on.** GitHub starts this player muted, and the sound is the point: it's what she hears.
 
-https://github.com/user-attachments/assets/67704d20-7f1b-44c3-91f1-c3d4aab186f6
+https://github.com/user-attachments/assets/49f9b3a7-6786-48e4-be0a-bfd4da897238
 
-Jump to: [Before (0:04)](https://zpg6.github.io/jawde/#t=0:04) · [After, in Chrome (2:08)](https://zpg6.github.io/jawde/#t=2:08) · [Chats and help (4:50)](https://zpg6.github.io/jawde/#t=4:50) · [The desktop app (5:34)](https://zpg6.github.io/jawde/#t=5:34)
+Jump to: [Before (0:03)](https://zpg6.github.io/jawde/#t=0:03) · [After, in Chrome (2:13)](https://zpg6.github.io/jawde/#t=2:13) · [Chats and help (4:56)](https://zpg6.github.io/jawde/#t=4:56) · [The desktop app (5:43)](https://zpg6.github.io/jawde/#t=5:43)
 
 JAWS 2027 on Windows, recorded as it ran, in real time, with JAWS's own voice at its default speed. The same ten-message chat and the same question, first with plain JAWS, then with JAWDE in Chrome and in the desktop app. The desktop part runs JAWDE's JAWS scripts in a stand-in for Claude's app: the same page in its own window. JAWS also reads the title cards and says each key. [Watch it on GitHub Pages](https://zpg6.github.io/jawde/), or read [what's said, step by step](docs/demo.md).
 
