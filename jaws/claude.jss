@@ -8,7 +8,7 @@ Const
 	jdComposer = "Write your prompt to Claude",
 	jdReplyHead = "Claude responded",
 	jdD = "\7",
-	jdHelpText = "JAWDE keys, all Alt Shift plus a letter.\nM: message box. Type or dictate, then Enter sends.\nL: Claude's latest reply. While Claude is replying it says Waiting, and takes you there when the reply is done.\nD: start or stop dictation, in the message box.\nX: stop Claude.\nN: new chat.\nC: chats in the sidebar. Enter opens one at its latest reply.\nP: projects.\nH: these keys.\nEscape closes this."
+	jdHelpText = "JAWDE keys, all Alt Shift plus a letter.\nM: message box. Type or dictate, then Enter sends.\nL: Claude's latest reply. While Claude is replying it says Waiting, and takes you there when the reply is done.\nD: start or stop dictation, in the message box.\nX: stop Claude.\nN: new chat.\nC: chats in the sidebar. Enter opens one at its latest reply.\nP: projects.\nH: these keys.\n2 and Shift+2 move between messages.\nEscape closes this."
 
 Globals
 	object gjdUIA,
@@ -182,6 +182,46 @@ Void Function jdList ()
 		EndIf
 	EndIf
 EndFunction
+
+; The next or previous message's heading ("You said ...", "Claude responded ..."), skipping the
+; headings inside replies, whatever level claude.ai draws them at. If there is none, she stays put.
+Void Function jdStepMessage (int dir)
+	var int n, string h
+	while MoveToHeading (dir, 0)
+		n = n + 1
+		h = GetCurrentHeading ()
+		if StringStartsWith (h, jdReplyHead) || StringStartsWith (h, "You said") then
+			SayLine ()
+			return
+		EndIf
+	EndWhile
+	while n > 0
+		if dir == S_NEXT then
+			MoveToHeading (S_PRIOR, 0)
+		else
+			MoveToHeading (S_NEXT, 0)
+		EndIf
+		n = n - 1
+	EndWhile
+	SayMessage (OT_ERROR, "No more messages.")
+EndFunction
+
+; 2 and Shift+2 step through the chat, as in Chrome with JAWDE. While she types, the key types.
+Script jdNextMessage ()
+	if IsFormsModeActive () || !IsVirtualPCCursor () then
+		TypeCurrentScriptKey ()
+		return
+	EndIf
+	jdStepMessage (S_NEXT)
+EndScript
+
+Script jdPriorMessage ()
+	if IsFormsModeActive () || !IsVirtualPCCursor () then
+		TypeCurrentScriptKey ()
+		return
+	EndIf
+	jdStepMessage (S_PRIOR)
+EndScript
 
 Script jdKeyMessage ()
 	jdCancelWait ()

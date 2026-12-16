@@ -103,6 +103,20 @@ if ($Only -eq 'all') {
 		if ($k -eq 'Projects') { Stop-Process -Id $claude.Id; $claude = Claude '/chat/c1' }
 	}
 	Desk 'conversation' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'What is a good name for a cat?{ENTER}'; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 6 }
+	# 2 and Shift+2: from the latest reply back through every message, then forward again.
+	Desk 'messages' {
+		$jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 2
+		foreach ($i in 1..6) { $jaws.RunScript('jdPriorMessage') | Out-Null; Start-Sleep 2 }
+		foreach ($i in 1..2) { $jaws.RunScript('jdNextMessage') | Out-Null; Start-Sleep 2 }
+	}
+	Stop-Process -Id $claude.Id
+
+	# Stop during a reply that streams slowly.
+	$claude = Claude '/chat/c1?speed=600'
+	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
+	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
+	# From the new chat, pick the first chat in JAWS's list and land on its latest reply.
+	Desk 'chats-pick' { $jaws.RunScript('jdKeyChats') | Out-Null; Start-Sleep 3; Key '{ENTER}'; Start-Sleep 6 }
 	Stop-Process -Id $claude.Id
 
 	# 2. The same scripts on a frozen copy of real claude.ai markup.

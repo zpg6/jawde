@@ -7,3 +7,5 @@ Alt+Shift+N=jdKeyNewChat
 Alt+Shift+C=jdKeyChats
 Alt+Shift+P=jdKeyProjects
 Alt+Shift+H=jdKeyHelp
+2=jdNextMessage
+Shift+2=jdPriorMessage
