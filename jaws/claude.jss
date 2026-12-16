@@ -99,22 +99,41 @@ Int Function jdMessageBox ()
 	return True
 EndFunction
 
+Int Function jdIsMessage (string h)
+	return StringStartsWith (h, jdReplyHead) || StringStartsWith (h, "You said")
+EndFunction
+
+; Heading by heading in dir to the next message heading, at most jdMaxMoves moves (JAWS wraps at page ends).
+Int Function jdSeek (int dir)
+	var int n
+	while n < jdMaxMoves && MoveToHeading (dir, 0)
+		n = n + 1
+		if jdIsMessage (GetCurrentHeading ()) then
+			return True
+		EndIf
+	EndWhile
+	return False
+EndFunction
+
 ; The newest message whose heading is "Claude responded...", read from the virtual cursor.
 Int Function jdGoToLatest ()
 	if IsFormsModeActive () then
 		TurnOffFormsMode ()
 	EndIf
-	var int n
-	if !MoveToHeading (S_BOTTOM, 0) then
+	; The newest message heading: Claude's reply, or her own message when it got no reply. The search is
+	; silent: before a chat has loaded it can lap the page, and JAWS would say "wrapping" on every lap.
+	var int found
+	SpeechOff ()
+	if MoveToHeading (S_BOTTOM, 0) then
+		found = jdIsMessage (GetCurrentHeading ())
+		if !found then
+			found = jdSeek (S_PRIOR)
+		EndIf
+	EndIf
+	SpeechOn ()
+	if !found then
 		return False
 	EndIf
-	; The newest message heading: Claude's reply, or her own message when it got no reply.
-	while !StringStartsWith (GetCurrentHeading (), jdReplyHead) && !StringStartsWith (GetCurrentHeading (), "You said")
-		n = n + 1
-		if n > jdMaxMoves || !MoveToHeading (S_PRIOR, 0) then
-			return False
-		EndIf
-	EndWhile
 	if StringStartsWith (GetCurrentHeading (), "You said") then
 		SayMessage (OT_STATUS, "Your last message has no reply.")
 	EndIf
@@ -212,16 +231,15 @@ EndFunction
 ; The next or previous message's heading ("You said ...", "Claude responded ..."), skipping the
 ; headings inside replies, whatever level claude.ai draws them at. Like JAWS's own keys, it wraps.
 Void Function jdStepMessage (int dir)
-	var int n, string h
-	while n < jdMaxMoves && MoveToHeading (dir, 0)
-		n = n + 1
-		h = GetCurrentHeading ()
-		if StringStartsWith (h, jdReplyHead) || StringStartsWith (h, "You said") then
-			SayLine ()
-			return
-		EndIf
-	EndWhile
-	SayMessage (OT_ERROR, "No messages.")
+	var int found
+	SpeechOff ()
+	found = jdSeek (dir)
+	SpeechOn ()
+	if found then
+		SayLine ()
+	else
+		SayMessage (OT_ERROR, "No messages.")
+	EndIf
 EndFunction
 
 ; 2 and Shift+2 step through the chat, as in Chrome with JAWDE. While she types, the key types.
