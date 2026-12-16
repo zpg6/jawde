@@ -58,10 +58,14 @@ const HUD = {
 const SUBJECT = { 'wait for the reply': 'last', 'read it all': 'last', 'read the follow-up': 'last', 'open one': 'last',
   'previous message': 'prev', 'next message': 'last', 'older chats': 'dialog', 'help': 'dialog' };
 const TASKBAR = 0, WMAX = Math.floor(((SH - TASKBAR) * 16) / 9 / 2) * 2; // the taskbar auto-hides in takes since 14
+// Say All in Chrome scrolls the page to the top of the chat as JAWS enters it, while JAWS reads on in the
+// reply: these steps hold the picture as it was when they began, with the clock running.
+const STILL = new Set(['read it all', 'read the follow-up']);
 // What the camera frames at t: the subject of the latest action in this part, or nothing before the first one.
 function subject(t, t0) {
-  const act = marks.filter((m) => m.t >= t0 && m.t <= t && HUD[m.label]).at(-1)?.label.replace(/^desktop: /, '');
+  const m = marks.filter((x) => x.t >= t0 && x.t <= t && HUD[x.label]).at(-1), act = m?.label.replace(/^desktop: /, '');
   if (!act) return null;
+  if (STILL.has(act)) t = Math.min(t, m.t + 0.5);
   const s = track.filter((k) => k.t <= t && k.t > t - 0.6).at(-1);
   const arts = (s?.arts || []).filter(Boolean);
   return { last: arts.at(-1), prev: arts.at(-2), dialog: s?.dialog }[SUBJECT[act]] || s?.dialog || s?.focus || s?.box || null;
@@ -158,7 +162,13 @@ async function zoomed(t0, t1) {
     overlays.push({ s, d });
   }
   overlays.forEach((o, i) => { if (overlays[i + 1]) o.d = Math.min(o.d, overlays[i + 1].s - o.s); }); // one HUD at a time
-  let fc = `[0:v]sendcmd=f=${out}/parts/cam${n}.txt,crop=${SW}:${SH}:0:0,scale=${OW}:${OH}:flags=lanczos,fps=${FPS}[s${n}];${CLOCK(`[s${n}]`, '')},format=yuv420p${holds.map((o) => `,loop=loop=${o.h}:size=1:start=${o.at}`).join('')}[v0]`;
+  const still = acts.flatMap((m, i) => {
+    if (!STILL.has(m.label)) return [];
+    // The frames after the held one give way to copies of it: the count, and so every later time, stays.
+    const f = Math.round((m.t + 0.5 - t0) * FPS), e = Math.round(((acts[i + 1]?.t ?? t1) - t0) * FPS) - 1;
+    return [`select='not(between(n\\,${f + 1}\\,${e}))',loop=loop=${e - f}:size=1:start=${f},setpts=N/${FPS}/TB,`];
+  }).join('');
+  let fc = `[0:v]fps=${FPS},${still}sendcmd=f=${out}/parts/cam${n}.txt,crop=${SW}:${SH}:0:0,scale=${OW}:${OH}:flags=lanczos,fps=${FPS}[s${n}];${CLOCK(`[s${n}]`, '')},format=yuv420p${holds.map((o) => `,loop=loop=${o.h}:size=1:start=${o.at}`).join('')}[v0]`;
   overlays.forEach(({ s, d }, i) => {
     fc += `;[${i + 2}:v]format=rgba,fade=in:st=0:d=0.25:alpha=1,fade=out:st=${(d - 0.25).toFixed(2)}:d=0.25:alpha=1,setpts=PTS+${s.toFixed(3)}/TB[h${i}];[v${i}][h${i}]overlay=enable='between(t,${s.toFixed(3)},${(s + d).toFixed(3)})'[v${i + 1}]`;
   });
@@ -180,10 +190,12 @@ await card(['before', 'begin'], 'Before', 'Plain JAWS in Chrome, in a ten-messag
 await zoomed(at('before'), at('after'));
 chapter('After, in Chrome');
 await card('after', 'After', 'The same chat and question, with JAWDE', 'Chrome · real time', 2.5);
-await zoomed(at('after'), at('desktop after'));
+// Between Chrome closing and the desktop app opening, the Windows desktop is in front and JAWS reads it
+// out ("Desktop, list view, Recycle Bin…"): the cut skips it, measured from take 27.
+await zoomed(at('after'), at('close help') + 2.6);
 chapter('The desktop app');
 await card('desktop after', 'The desktop app', "The same chat and question, with JAWDE's JAWS scripts", 'Desktop · real time', 2.5);
-await zoomed(at('desktop after'), at('end'));
+await zoomed(at('desktop after') + 5, at('end'));
 await card('end', 'Eight keys, all Alt+Shift', 'M message · L latest reply · D dictate · X stop · N new chat · C chats · P projects · H help', 'github.com/zpg6/jawde', 5);
 await browser.close();
 writeFileSync(`${out}/chapters.json`, JSON.stringify(chapters, null, 1));
