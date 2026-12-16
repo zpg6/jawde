@@ -152,7 +152,7 @@ if ($Only -eq 'demo') {
 	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
 	Get-Content C:\jaws-rate.txt -Encoding Unicode
 	Stop-Process -Id $claude.Id
-	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw'
+	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw' -RedirectStandardError C:\demo\scream.err
 	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
 	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
@@ -241,7 +241,7 @@ if ($Only -eq 'demo') {
 	Stop-Process -Id $trk.Id
 	Mark 'end'
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
-	Stop-Process -Id $aud.Id
+	if ($aud.HasExited) { "audio recorder exited early ($($aud.ExitCode)):"; Get-Content C:\demo\scream.err } else { Stop-Process -Id $aud.Id }
 	# Line the sound up with the picture by their start times, then put them together.
 	if (Test-Path C:\demo\jaws.raw.json) {
 		$a = Get-Content C:\demo\jaws.raw.json -Raw | ConvertFrom-Json

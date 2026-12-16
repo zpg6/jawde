@@ -10,7 +10,10 @@ const fd = openSync(out, 'w');
 const start = Date.now();
 let fmt = null;
 let frames = 0;
-dgram.createSocket('udp4').on('message', (m) => {
+let packets = 0;
+setInterval(() => console.error(`${new Date().toISOString()} ${packets} packets, ${frames} frames`), 30000);
+dgram.createSocket({ type: 'udp4', reuseAddr: true }).on('error', (e) => console.error('socket:', e)).on('message', (m) => {
+  packets++;
   // Scream's 5-byte header: rate (bit 7: 44.1 kHz base, else 48 kHz; low bits: multiplier), bits, channels.
   const rate = (m[0] & 0x80 ? 44100 : 48000) * (m[0] & 0x7f);
   if (!fmt) writeFileSync(`${out}.json`, JSON.stringify(fmt = { rate, bits: m[1], ch: m[2], start }));
