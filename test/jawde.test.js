@@ -467,6 +467,15 @@ test('with a claude.ai notice open on load, JAWDE says only how to close it, and
   await page.close();
 });
 
+test('a claude.ai dialog that leaves the message box usable is not in her way', async () => {
+  const page = await open('/new');
+  await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { role: 'dialog', textContent: 'Artifact' })));
+  await keys(page, 'M');
+  await page.waitForFunction(() => document.activeElement.ariaLabel === 'Write your prompt to Claude', null, { timeout: 1000 });
+  await neverHeard(page, /Escape closes it/);
+  await page.close();
+});
+
 test('a JAWDE key pressed in a claude.ai popup closes it and then does its job', async () => {
   const page = await open('/new?promo');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'dialog');

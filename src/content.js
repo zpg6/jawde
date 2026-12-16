@@ -76,7 +76,7 @@
     const sel = '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], [role="menu"]';
     const inOne = a && !ours(a) && a.closest(sel);
     if (inOne) return inOne;
-    const boxHidden = document.querySelector(SEL.composer[0])?.closest('[aria-hidden="true"], [inert]');
+    const boxHidden = !!document.querySelector(SEL.composer[0]) && !composer(); // claude.ai's hidden copy of it is always hidden
     return boxHidden ? [...document.querySelectorAll(sel)].find((d) => !ours(d) && shown(d)) || null : null;
   }
   // claude.ai is usable: nothing in her way, and on a chat page its message box is there.
