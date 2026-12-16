@@ -289,14 +289,14 @@ function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name";
 
 # A user reaches the page by switching to it, and JAWS reads it then. DevTools loaded it behind JAWS's back,
 # so the test switches away and back; otherwise JAWS takes the first key's focus change for the window change.
-function Switch { [W.U]::SetForegroundWindow([W.U]::FindWindow('Shell_TrayWnd', $null)) | Out-Null; Start-Sleep 2; [W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null; Start-Sleep 3 }
-Step 'open' { Switch }
+function SwitchBack { [W.U]::SetForegroundWindow([W.U]::FindWindow('Shell_TrayWnd', $null)) | Out-Null; Start-Sleep 2; [W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null; Start-Sleep 3 }
+Step 'open' { SwitchBack }
 # Windows' Alt+Shift (its keyboard-language switch) swallows program-typed Alt+Shift keys, so they go to
 # the page as trusted key events over DevTools; JAWS has no Alt+Shift keys of its own to miss.
 function PageKey($k) { node test/jaws/cdp.mjs keys $k; Start-Sleep 3 }
 foreach ($k in 'M', 'L', 'H') { Step "alt-shift-$k" { PageKey $k }; if ($k -eq 'H') { node test/jaws/cdp.mjs keys Escape; Start-Sleep 1 } }
 # Her case: Alt+Shift+M right after coming back to Chrome.
-Step 'M-after-switch' { Switch; PageKey 'M' }
+Step 'M-after-switch' { SwitchBack; PageKey 'M' }
 Step 'conversation' { PageKey 'M'; node test/jaws/cdp.mjs type 'What is a good name for a cat?'; Start-Sleep 1; PageKey 'L'; Start-Sleep 6 }
 Mark 'end'
 Ready $claude $deskOk 'saving the history'
