@@ -137,6 +137,20 @@
           { user: false, text: '<p>Cheaper plan: take the bus.</p><h2>Sunday</h2><p>Free museums.</p>' },
         ];
         if (flag('virtual')) for (let i = 0; i < 16; i++) turns.push({ user: i % 2 === 0, text: i % 2 ? `<p>Answer ${i}.</p>` : `Question ${i}.` });
+      } else if (p === '/chat/k1') {
+        // The demo's longer chat: eight messages before hers, replies with headings of their own.
+        header.textContent = 'Weeknight cooking';
+        document.title = 'Weeknight cooking - Claude';
+        turns = [
+          { user: true, text: 'What can I cook with chickpeas?' },
+          { user: false, text: '<p>Chickpeas are very flexible.</p><h2>Ideas</h2><ul><li>Hummus</li><li>Chana masala</li><li>Roasted, as a snack</li></ul>' },
+          { user: true, text: 'How do I make chana masala?' },
+          { user: false, text: '<p>It takes about 30 minutes.</p><h2>You need</h2><ul><li>2 cans of chickpeas</li><li>An onion</li><li>Tomatoes and spices</li></ul><h2>Steps</h2><ol><li>Fry the onion.</li><li>Add spices and tomatoes.</li><li>Add the chickpeas and simmer.</li></ol>' },
+          { user: true, text: 'What rice goes with it?' },
+          { user: false, text: '<p>Basmati rice is the classic choice.</p><h2>Tip</h2><p>Rinse it first so it stays fluffy.</p>' },
+          { user: true, text: 'Can I freeze the leftovers?' },
+          { user: false, text: '<p>Yes. Chana masala freezes well for up to three months.</p>' },
+        ];
       } else if (p === '/chat/c3') {
         header.textContent = 'Tomato care';
         turns = [{ user: true, text: 'Why are my tomatoes splitting?' }, { user: false, text: '<p>Uneven watering.</p>' }];

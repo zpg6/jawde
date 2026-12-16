@@ -30,6 +30,15 @@ Script jdTestKeys ()
 	jdTestWrite ("C:\\jaws-keys.txt", all)
 EndScript
 
+; The demo's voice: 13% faster than JAWS's default, as JAWS users set it. Saved, so it holds in every app.
+Script jdTestRate ()
+	var int r = GetVoiceRate (VTX_PCCURSOR), int m = GetVoiceRate (VTX_MESSAGE), int lo, int hi
+	GetSynthRateRange (lo, hi)
+	SetVoiceRate (VTX_PCCURSOR, r * 113 / 100, True)
+	SetVoiceRate (VTX_MESSAGE, m * 113 / 100, True)
+	jdTestWrite ("C:\\jaws-rate.txt", "rate " + IntToString (r) + " to " + IntToString (GetVoiceRate (VTX_PCCURSOR)) + ", messages " + IntToString (m) + " to " + IntToString (GetVoiceRate (VTX_MESSAGE)) + ", range " + IntToString (lo) + " to " + IntToString (hi))
+EndScript
+
 ; Ready: the message box is reachable (UIA leaves out what a pop-up hides) and Claude isn't replying.
 Script jdTestReady ()
 	var string r = "0"
@@ -131,6 +140,11 @@ if ($Only -eq 'all') {
 # The demo video: real JAWS and its own voice, recorded off the virtual sound card, with the screen.
 if ($Only -eq 'demo') {
 	New-Item -ItemType Directory -Force C:\demo | Out-Null
+	# A faster voice first, through the Claude scripts' context.
+	$claude = Claude '/chat/c1'
+	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
+	Get-Content C:\jaws-rate.txt -Encoding Unicode
+	Stop-Process -Id $claude.Id
 	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw'
 	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
@@ -139,11 +153,35 @@ if ($Only -eq 'demo') {
 	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
 	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 	$vid = [Diagnostics.Process]::Start($psi)
-	Start-Sleep 2
-	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=300'
-	Ready $crWin $chromeOk 'the demo'
+	# Where each part starts in the video, for editing.
+	function Mark($what) { "$((([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - $vidStart) / 1000).ToString('0.0')) $what" | Add-Content C:\demo\marks.txt; "mark: $what" }
 	function Do($what, [scriptblock]$act, $wait) { Close-Popups; "demo: $what"; & $act; Start-Sleep $wait }
 	function PK($k) { node test/jaws/cdp.mjs keys $k | Out-Null }
+	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
+	Start-Sleep 2
+
+	# BEFORE: plain JAWS in a ten-message chat, the way she had to do it.
+	Mark 'before'
+	node test/jaws/cdp.mjs go 'http://127.0.0.1:8123/chat/k1?demo&speed=300'
+	[W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null
+	Start-Sleep 8
+	Mark 'before: find the message box by tabbing'
+	foreach ($i in 1..30) {
+		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
+		Close-Popups; [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
+	}
+	Mark 'before: ask'
+	Do 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
+	Mark 'before: hunt for the reply, heading by heading'
+	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
+	foreach ($i in 1..15) { Close-Popups; JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
+	Do 'read it' { JScript 'SayAll' } 12
+	Do 'stop' { $jaws.StopSpeech() | Out-Null } 2
+
+	# AFTER: the same, with JAWDE.
+	Mark 'after'
+	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=300'
+	Ready $crWin $chromeOk 'the demo'
 	Start-Sleep 5 # JAWDE ready, Alt Shift H for help
 	Do 'message box' { PK M } 3
 	Do 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
@@ -157,6 +195,7 @@ if ($Only -eq 'demo') {
 	Do 'open one' { PK Enter } 8
 	Do 'help' { PK H } 12
 	Do 'close help' { PK Escape } 4
+	Mark 'end'
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
 	Stop-Process -Id $aud.Id
 	# Line the sound up with the picture by their start times, then put them together.
@@ -165,6 +204,7 @@ if ($Only -eq 'demo') {
 	"audio: $($a.rate) Hz, $($a.bits)-bit, $($a.ch) channels; skipping $skip s to match the video"
 	ffmpeg -y -v error -i C:\demo\screen.mkv -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -ss $skip -i C:\demo\jaws.raw -c:v copy -c:a aac -b:a 128k -shortest C:\demo\jawde-demo-raw.mp4
 	ffmpeg -y -v error -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -i C:\demo\jaws.raw C:\demo\jaws.wav
+	Get-Content C:\demo\marks.txt
 	Get-ChildItem C:\demo | Select-Object Name, Length
 	return
 }

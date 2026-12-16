@@ -109,4 +109,5 @@ jobs:
             C:/demo/jawde-demo-raw.mp4
             C:/demo/jaws.wav
             C:/demo/screen.mkv
+            C:/demo/marks.txt
           if-no-files-found: ignore

@@ -1,6 +1,7 @@
 // Talks to the test Chromium's claude.ai tab through its DevTools port (CI only).
 //   node test/jaws/cdp.mjs open <url>    load JAWDE's own files with every page, then open the url
 //                                        (a start-up url stays pending while the DevTools port is open)
+//   node test/jaws/cdp.mjs go <url>      open the url without JAWDE
 //   node test/jaws/cdp.mjs keys M         Alt+Shift+M as trusted key events in the page (keys Escape: Escape)
 //   node test/jaws/cdp.mjs type "<text>"  type text a letter at a time, then Enter
 //   node test/jaws/cdp.mjs "<expression>"  print the expression's value
@@ -25,6 +26,10 @@ ws.onopen = async () => {
     await call('Page.addScriptToEvaluateOnNewDocument', { source: code });
     await call('Page.navigate', { url: process.argv[3] });
     console.log(`opened ${process.argv[3]} with JAWDE`);
+  } else if (arg === 'go') {
+    // Plain claude.ai, no JAWDE: for the "before" video.
+    await call('Page.navigate', { url: process.argv[3] });
+    console.log(`opened ${process.argv[3]}`);
   } else if (arg === 'keys') {
     const k = process.argv[3];
     const PLAIN = { Escape: 27, Enter: 13, ArrowDown: 40 };
