@@ -268,6 +268,8 @@ if ($Only -eq 'demo') {
 	Act 'desktop: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
 	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest'; Replied } 5
 	Act 'desktop: read it all' { JScript 'SayAll' } 42
+	# Say All leaves JAWS at the end of the page: back to the reply, then her question, then forward again.
+	Act 'desktop: back to the reply' { JScript 'jdPriorMessage' } 4
 	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 4
 	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
 	Stop-Process -Id $trk.Id
