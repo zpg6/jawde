@@ -16,25 +16,16 @@ foreach ($l in Get-Content "$shared\default.jkm") {
 $KEYS = 'H', 'Shift+H', 'E', 'B', 'DownArrow', 'Control+Home', 'Enter', 'JAWSKey+F6', 'JAWSKey+F7'
 '=== JAWS keys and their scripts'; foreach ($k in $KEYS) { "$k = $($bound[$k])" }
 
-# JAWS ships Chrome's scripts compiled only, so the speech dump can't join them; a user chrome.jss would shadow
-# them. JAWS's own functions run anywhere: the history goes out through the clipboard instead.
-'=== shared Chrome scripts'; Get-ChildItem $shared -Filter 'chrome.*' | ForEach-Object Name
-'=== history keys'; $bound.GetEnumerator() | Where-Object Value -match 'History|Clipboard' | ForEach-Object { "$($_.Key) = $($_.Value)" }
+# JAWS ships Chrome's scripts compiled only, so a speech dump can't join them (a user chrome.jss would shadow
+# them). JAWS's own Insert+Space, Control+H copies its speech history in any app.
 function Said {
 	Set-Clipboard -Value ' '
-	$jaws.RunFunction('CopyToClipboard(GetSpeechHistory())') | Out-Null; $jaws.RunFunction('ClearSpeechHistory') | Out-Null
-	Start-Sleep -Milliseconds 200; "$(Get-Clipboard -Raw)".Trim()
+	$jaws.RunScript('CopySpeechHistoryToClipboard') | Out-Null; $jaws.RunFunction('ClearSpeechHistory') | Out-Null
+	Start-Sleep -Milliseconds 200; ("$(Get-Clipboard -Raw)" -replace '(?im)^.*copied to (the )?clipboard.*$', '').Trim()
 }
 $jaws.SayString('Bench probe one two three.', $false) | Out-Null; Start-Sleep 1
 $probe = Said; "=== speech through the clipboard: '$probe'"
-if ($probe -notmatch 'Bench probe') {
-	"RunFunction with arguments: $($jaws.RunFunction('SayString(""Bench probe four."")'))"
-	# For saving the history from Claude.exe instead: how many things it holds.
-	$c = Claude '/chat/b4'
-	foreach ($i in 1..150) { $jaws.SayString("Item $i.", $false) | Out-Null }
-	Start-Sleep 5; $h = Dump; "history holds: $(([regex]::Matches($h, 'Item \d+')).Count) of 150, first $([regex]::Match($h, 'Item \d+'))"
-	throw "JAWS's speech history didn't reach the clipboard"
-}
+if ($probe -notmatch 'Bench probe') { throw "JAWS's speech history didn't reach the clipboard" }
 function Page($e) { (node test/jaws/cdp.mjs $e) -eq 'true' }
 $JD = @{ L = 'Latest'; M = 'Message'; D = 'Dictate'; P = 'Projects' }
 # One key as she presses it; returns how many keys that was.
