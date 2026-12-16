@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, or chrome for the Chrome pass alone'
+        description: 'all, chrome (the Chrome pass alone), or demo (record the demo video)'
         default: all
 
 jobs:
@@ -21,6 +21,10 @@ jobs:
         shell: pwsh
         run: |
           Start-Service audio*
+          # Scream sends what plays to 127.0.0.1:4010, where the demo records JAWS's voice.
+          New-Item HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options -Force | Out-Null
+          Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastIPv4 '127.0.0.1'
+          New-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastPort -Value 4010 -PropertyType DWord -Force | Out-Null
           Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/3.6/Scream3.6.zip -OutFile C:\Scream.zip
           Expand-Archive C:\Scream.zip C:\Scream
           $cert = (Get-AuthenticodeSignature C:\Scream\Install\driver\Scream.sys).SignerCertificate
@@ -76,6 +80,11 @@ jobs:
           C:\pw\node_modules\.bin\playwright.cmd install chromium
           "chrome-path=$((Get-ChildItem "$env:LOCALAPPDATA\ms-playwright\chromium-*\chrome-win*\chrome.exe" | Select-Object -First 1).FullName)" >> $env:GITHUB_OUTPUT
 
+      - name: ffmpeg, for the demo
+        if: inputs.only == 'demo'
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+
       - name: What JAWS says, key by key
         shell: pwsh
         run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR -Chrome '${{ steps.chrome.outputs.chrome-path }}' -Only '${{ inputs.only }}'
@@ -97,4 +106,7 @@ jobs:
           path: |
             screen.png
             jaws-speech/
+            C:/demo/jawde-demo-raw.mp4
+            C:/demo/jaws.wav
+            C:/demo/screen.mkv
           if-no-files-found: ignore

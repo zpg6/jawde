@@ -126,7 +126,48 @@ if ($Only -eq 'all') {
 	# 2. The same scripts on a frozen copy of real claude.ai markup.
 	$claude = Claude '/chat/live'
 	foreach ($k in 'Latest', 'Message') { Desk "live-$k" { $jaws.RunScript("jdKey$k") | Out-Null } }
-} else { $claude = Claude '/chat/live' }
+} elseif ($Only -ne 'demo') { $claude = Claude '/chat/live' }
+
+# The demo video: real JAWS and its own voice, recorded off the virtual sound card, with the screen.
+if ($Only -eq 'demo') {
+	New-Item -ItemType Directory -Force C:\demo | Out-Null
+	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw'
+	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
+	Start-Sleep 6
+	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
+	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 15 -draw_mouse 0 -i desktop -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p C:\demo\screen.mkv')
+	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
+	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+	$vid = [Diagnostics.Process]::Start($psi)
+	Start-Sleep 2
+	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=300'
+	Ready $crWin $chromeOk 'the demo'
+	function Do($what, [scriptblock]$act, $wait) { Close-Popups; "demo: $what"; & $act; Start-Sleep $wait }
+	function PK($k) { node test/jaws/cdp.mjs keys $k | Out-Null }
+	Start-Sleep 5 # JAWDE ready, Alt Shift H for help
+	Do 'message box' { PK M } 3
+	Do 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
+	Do 'wait for the reply' { PK L } 14
+	Do 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 30
+	Do 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Do 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L } 10
+	Do 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 12
+	Do 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Do 'older chats' { PK C } 5
+	Do 'open one' { PK Enter } 8
+	Do 'help' { PK H } 12
+	Do 'close help' { PK Escape } 4
+	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
+	Stop-Process -Id $aud.Id
+	# Line the sound up with the picture by their start times, then put them together.
+	$a = Get-Content C:\demo\jaws.raw.json -Raw | ConvertFrom-Json
+	$skip = [math]::Max(0, ($vidStart - $a.start) / 1000)
+	"audio: $($a.rate) Hz, $($a.bits)-bit, $($a.ch) channels; skipping $skip s to match the video"
+	ffmpeg -y -v error -i C:\demo\screen.mkv -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -ss $skip -i C:\demo\jaws.raw -c:v copy -c:a aac -b:a 128k -shortest C:\demo\jawde-demo-raw.mp4
+	ffmpeg -y -v error -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -i C:\demo\jaws.raw C:\demo\jaws.wav
+	Get-ChildItem C:\demo | Select-Object Name, Length
+	return
+}
 
 # 3. The Chrome extension's code under real JAWS. Alt+Shift keys pass through JAWS to the page.
 # Chrome for Testing won't load an unpacked extension from the command line, so its DevTools port

@@ -2,7 +2,7 @@
 //   node test/jaws/cdp.mjs open <url>    load JAWDE's own files with every page, then open the url
 //                                        (a start-up url stays pending while the DevTools port is open)
 //   node test/jaws/cdp.mjs keys M         Alt+Shift+M as trusted key events in the page (keys Escape: Escape)
-//   node test/jaws/cdp.mjs type "<text>"  type text, then Enter
+//   node test/jaws/cdp.mjs type "<text>"  type text a letter at a time, then Enter
 //   node test/jaws/cdp.mjs "<expression>"  print the expression's value
 import { readFileSync } from 'node:fs';
 
@@ -27,12 +27,14 @@ ws.onopen = async () => {
     console.log(`opened ${process.argv[3]} with JAWDE`);
   } else if (arg === 'keys') {
     const k = process.argv[3];
-    const ev = k === 'Escape' ? { key: k, code: k, windowsVirtualKeyCode: 27 } : { modifiers: 1 | 8, key: k, code: `Key${k}`, windowsVirtualKeyCode: k.charCodeAt(0) };
+    const PLAIN = { Escape: 27, Enter: 13, ArrowDown: 40 };
+    const ev = k in PLAIN ? { key: k, code: k, windowsVirtualKeyCode: PLAIN[k] } : { modifiers: 1 | 8, key: k, code: `Key${k}`, windowsVirtualKeyCode: k.charCodeAt(0) };
     await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
     await call('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
-    console.log(`pressed ${k === 'Escape' ? '' : 'Alt+Shift+'}${k}`);
+    console.log(`pressed ${k in PLAIN ? '' : 'Alt+Shift+'}${k}`);
   } else if (arg === 'type') {
-    await call('Input.insertText', { text: process.argv[3] });
+    // A letter at a time, at a typing pace, so it looks like typing on video.
+    for (const ch of process.argv[3]) { await call('Input.insertText', { text: ch }); await new Promise((r) => setTimeout(r, 70)); }
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
     await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter });
     await call('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
