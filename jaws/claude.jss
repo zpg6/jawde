@@ -103,13 +103,22 @@ Int Function jdIsMessage (string h)
 	return StringStartsWith (h, jdReplyHead) || StringStartsWith (h, "You said")
 EndFunction
 
-; Heading by heading in dir to the next message heading, at most jdMaxMoves moves (JAWS wraps at page ends).
+; Heading by heading in dir to the next message heading. JAWS wraps at the page ends, so the same three
+; headings again in the same order mean a full lap: then there is none to find.
 Int Function jdSeek (int dir)
-	var int n
+	var int n, string a, string b, string c, string first
 	while n < jdMaxMoves && MoveToHeading (dir, 0)
 		n = n + 1
-		if jdIsMessage (GetCurrentHeading ()) then
+		a = b
+		b = c
+		c = GetCurrentHeading ()
+		if jdIsMessage (c) then
 			return True
+		EndIf
+		if n == 3 then
+			first = a + jdD + b + jdD + c
+		elIf n > 3 && a + jdD + b + jdD + c == first then
+			return False
 		EndIf
 	EndWhile
 	return False
