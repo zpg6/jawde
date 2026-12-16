@@ -20,8 +20,7 @@ jobs:
           if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'VB-CABLE setup hung' }
           "setup exit $($p.ExitCode) after $([int]$t.Elapsed.TotalSeconds) s"
           Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound device: $($_.Name) ($($_.Status))" }
-          Install-PackageProvider NuGet -Force | Out-Null
-          Install-Module AudioDeviceCmdlets -Force -Scope CurrentUser
+          Install-PSResource AudioDeviceCmdlets -TrustRepository -Quiet
           Get-AudioDevice -List | Format-Table Index, Type, Default, Name -AutoSize | Out-String -Width 200
           $cable = Get-AudioDevice -List | Where-Object { $_.Type -eq 'Playback' -and $_.Name -like 'CABLE Input*' }
           if (!$cable) { throw 'no CABLE Input playback device' }
