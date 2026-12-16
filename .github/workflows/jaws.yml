@@ -6,13 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, chrome (the Chrome pass alone), or demo (record the demo video)'
+        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), or bench (keys and words to everyday places, plain JAWS against JAWDE)'
+        type: choice
+        options: [all, chrome, demo, bench]
         default: all
 
 jobs:
   speech:
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 

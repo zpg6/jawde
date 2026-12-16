@@ -1,0 +1,15 @@
+// bench.json as a markdown table: for each task, chat length and way, the keys pressed and the words JAWS
+// said to get there, Chrome and the desktop app side by side.   node test/jaws/bench-table.mjs bench.json
+import { readFileSync } from 'node:fs';
+
+const runs = JSON.parse(readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
+const apps = [...new Set(runs.map((r) => r.app))];
+const cell = (r) => !r ? ' | ' : r.error ? 'error | ' : r.capped ? `> ${r.keys} | > ${r.words}` : r.ok ? `${r.keys} | ${r.words}` : `${r.keys}, not done | ${r.words}`;
+const tasks = [...new Set(runs.map((r) => r.task))], who = ['Typical', 'Expert', 'JAWDE'];
+runs.sort((a, b) => tasks.indexOf(a.task) - tasks.indexOf(b.task) || a.messages - b.messages || who.indexOf(a.who) - who.indexOf(b.who));
+const rows = Map.groupBy(runs, (r) => [r.task, r.messages, r.who, r.way].join(' | '));
+console.log([
+  `| Task | Messages | Who | Way | ${apps.map((a) => `${a} keys | ${a} words`).join(' | ')} |`,
+  `|${' --- |'.repeat(4 + 2 * apps.length)}`,
+  ...[...rows].map(([k, rs]) => `| ${k} | ${apps.map((a) => cell(rs.find((r) => r.app === a))).join(' | ')} |`),
+].join('\n'));

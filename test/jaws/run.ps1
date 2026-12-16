@@ -8,7 +8,8 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $settings = (Get-ChildItem "$env:APPDATA\Freedom Scientific\JAWS\*\Settings\enu" -Directory | Select-Object -Last 1).FullName
 
 # Test-only additions to the installed claude.jss, never part of what users install.
-Add-Content "$settings\claude.jss" @'
+# The speech dump goes into Chrome's scripts too for the benchmark.
+$dumpJss = @'
 
 Void Function jdTestWrite (string path, string text)
 	var object f = CreateObjectEx ("Scripting.FileSystemObject", True).CreateTextFile (path, True, True)
@@ -20,6 +21,8 @@ Script jdTestDump ()
 	jdTestWrite ("C:\\jaws-history.txt", GetSpeechHistory ())
 	ClearSpeechHistory ()
 EndScript
+'@
+Add-Content "$settings\claude.jss" $dumpJss, @'
 
 Script jdTestKeys ()
 	var string keys = "M L D X N C P H", string k, string all, int i
@@ -100,6 +103,8 @@ function Claude($path) {
 }
 # One desktop step: ready, run, then what JAWS said.
 function Desk($name, [scriptblock]$act) { Ready $script:claude $deskOk $name; & $act; Start-Sleep 3; Save "desktop-$name" (Dump) }
+
+if ($Only -eq 'bench') { . "$PSScriptRoot\bench.ps1"; return }
 
 # 1. The Claude desktop scripts, on the stand-in page.
 if ($Only -eq 'all') {
