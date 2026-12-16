@@ -84,11 +84,12 @@ foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Hea
 # JAWDE runs only on claude.ai; this copy of it also matches the local stand-in. The code is the same.
 New-Item -ItemType Directory -Force C:\ext | Out-Null; Copy-Item $PWD\manifest.json, $PWD\src, $PWD\icons C:\ext -Recurse -Force
 $m = Get-Content C:\ext\manifest.json -Raw | ConvertFrom-Json; $m.content_scripts[0].matches += 'http://127.0.0.1:8123/*'; $m | ConvertTo-Json -Depth 9 | Set-Content C:\ext\manifest.json
-$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', '--load-extension=C:\ext', '--disable-extensions-except=C:\ext', 'http://127.0.0.1:8123/chat/c1'
+$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', '--disable-features=DisableLoadExtensionCommandLineSwitch', '--load-extension=C:\ext', '--disable-extensions-except=C:\ext', 'http://127.0.0.1:8123/chat/c1'
 Start-Sleep 10
 $crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
 Front $crWin
 function Page($what) { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!document.getElementById('jawde-root'), strip: document.getElementById('jawde-strip')?.innerText.replace(/\n/g, ' | '), focus: document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').slice(0, 60) })")" }
+"pages: $((Invoke-RestMethod http://127.0.0.1:9222/json) | ForEach-Object { "$($_.type) $($_.url)" })"
 Page
 Heard 'chrome-open' $crWin
 foreach ($k in 'm', 'l', 'h') { Key "%+$k"; Page; Heard "chrome-alt-shift-$k" $crWin; if ($k -eq 'h') { Key '{ESC}' } }
