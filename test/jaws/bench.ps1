@@ -47,7 +47,7 @@ function Press($k) {
 			$j = New-Object -ComObject FreedomSci.JawsApi
 			foreach ($i in 1..20) { if ([L.U]::FindWindow($null, $title) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
 			Start-Sleep 1
-			foreach ($k in $ks) { "$k through JAWS: $($j.RunFunction("TypeKey(""$k"")"))"; Start-Sleep 1 }
+			foreach ($k in $ks) { $r = $j.RunFunction("TypeKey(""$k"")"); "$k through JAWS: $r"; Start-Sleep 1 }
 			$h = [L.U]::FindWindow($null, $title)
 			if ($h -ne [IntPtr]::Zero) { "$title still open; closing it"; [L.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
 		} -ArgumentList $Matches[2], $typed
