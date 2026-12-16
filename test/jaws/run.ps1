@@ -213,8 +213,6 @@ if ($Only -eq 'demo') {
 	Mark 'before: hunt for the reply, heading by heading'
 	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
 	foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
-	Act 'read it' { JScript 'SayAll' } 12
-	Act 'stop' { $jaws.StopSpeech() | Out-Null } 2
 
 	# AFTER: the same, with JAWDE.
 	Mark 'after'
@@ -224,11 +222,10 @@ if ($Only -eq 'demo') {
 	Act 'message box' { PK M } 3
 	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
 	Act 'wait for the reply' { PK L } 14
-	Act 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 30
-	Act 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	# Say All reads to the end of the page and stops there: FSAPI's StopSpeech cuts only the line it's on.
+	Act 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 42
 	Act 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L } 10
-	Act 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 12
-	Act 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Act 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 22
 	Act 'older chats' { PK C } 5
 	Act 'open one' { PK Enter } 8
 	Act 'help' { PK H } 12
@@ -255,16 +252,13 @@ if ($Only -eq 'demo') {
 	Mark 'desktop before: hunt for the reply, heading by heading'
 	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
 	foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
-	Act 'desktop before: read it' { JScript 'SayAll' } 10
-	Act 'desktop before: stop' { $jaws.StopSpeech() | Out-Null } 2
 	Stop-Process -Id $dk.Id
 	Mark 'desktop after'
 	$dk = StandIn '/new?demo&speed=300'
 	Act 'desktop: message box' { JScript 'jdKeyMessage' } 3
 	Act 'desktop: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
 	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest' } 14
-	Act 'desktop: read it all' { JScript 'SayAll' } 25
-	Act 'desktop: stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Act 'desktop: read it all' { JScript 'SayAll' } 42
 	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 4
 	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
 	Stop-Process -Id $trk.Id
