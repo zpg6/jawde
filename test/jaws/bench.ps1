@@ -27,8 +27,8 @@ function Said {
 		if ($h -ne 'jd-none') { break }
 	}
 	$jaws.RunFunction('ClearSpeechHistory') | Out-Null
-	# JAWS marks up roles and states with control characters; she hears words.
-	($h -replace 'jd-none', '' -replace '(?im)^.*copied to (the )?clipboard.*$', '' -replace '[\x1d\x1e\s]+', ' ').Trim()
+	# JAWS names the copy script as it runs, and marks up roles and states with control characters.
+	($h -replace 'jd-none|Copy speech history to clipboard\.?', '' -replace '[\x1d\x1e\s]+', ' ').Trim()
 }
 $jaws.SayString('Bench probe one two three.', $false) | Out-Null; Start-Sleep 1
 $probe = Said; "=== speech through the clipboard: '$probe'"
