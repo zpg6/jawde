@@ -81,7 +81,10 @@ foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Hea
 
 # 3. The Chrome extension under real JAWS. Alt+Shift keys pass through JAWS to the page.
 # A DevTools port (CI only) lets the test ask the page what JAWDE did after each key.
-$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', "--load-extension=$PWD", "--disable-extensions-except=$PWD", 'http://127.0.0.1:8123/chat/c1'
+# JAWDE runs only on claude.ai; this copy of it also matches the local stand-in. The code is the same.
+New-Item -ItemType Directory -Force C:\ext | Out-Null; Copy-Item $PWD\manifest.json, $PWD\src, $PWD\icons C:\ext -Recurse -Force
+$m = Get-Content C:\ext\manifest.json -Raw | ConvertFrom-Json; $m.content_scripts[0].matches += 'http://127.0.0.1:8123/*'; $m | ConvertTo-Json -Depth 9 | Set-Content C:\ext\manifest.json
+$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', '--load-extension=C:\ext', '--disable-extensions-except=C:\ext', 'http://127.0.0.1:8123/chat/c1'
 Start-Sleep 10
 $crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
 Front $crWin
