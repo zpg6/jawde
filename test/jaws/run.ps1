@@ -198,9 +198,14 @@ if ($Only -eq 'demo') {
 	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
 	# Until Claude has finished replying: Alt+Shift+L lands then, and Say All before it reads a page still changing.
 	function Replied { foreach ($i in 1..120) { if ((node test/jaws/cdp.mjs "![...document.querySelectorAll('button')].some(b => b.ariaLabel == 'Stop response')") -eq 'true') { return }; Start-Sleep 0.5 } }
-	# She hears each heading out. A script run through JAWS's API doesn't cut JAWS off as her key would, so a
-	# faster pace queues the headings into the next part.
-	function Hunt { "  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"; foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 2.8 } }
+	# Her way, as the bench counts it: from the top of the page, H until she is on Claude's reply, sixteen
+	# headings down in this chat. She hears each one out: a script run through JAWS's API doesn't cut JAWS off
+	# as her key would, so a faster pace queues the headings into the next part.
+	$onReply = "(() => { const a = [...document.querySelectorAll('[role=article]')].at(-1), f = document.activeElement; return f === a || (a.contains(f) && /^H\d$/.test(f.tagName)); })()"
+	function Hunt {
+		"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"; JScript 'TopOfFile'; Start-Sleep 2
+		foreach ($i in 1..16) { JScript 'MoveToNextHeading'; Start-Sleep 2.8; if ((node test/jaws/cdp.mjs $onReply) -eq 'true') { "  on the reply after $i"; break } }
+	}
 	Start-Sleep 2
 
 	# BEFORE: plain JAWS in a ten-message chat, the way she had to do it.
