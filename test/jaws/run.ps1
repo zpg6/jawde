@@ -8,8 +8,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $settings = (Get-ChildItem "$env:APPDATA\Freedom Scientific\JAWS\*\Settings\enu" -Directory | Select-Object -Last 1).FullName
 
 # Test-only additions to the installed claude.jss, never part of what users install.
-# The speech dump goes into Chrome's scripts too for the benchmark.
-$dumpJss = @'
+Add-Content "$settings\claude.jss" @'
 
 Void Function jdTestWrite (string path, string text)
 	var object f = CreateObjectEx ("Scripting.FileSystemObject", True).CreateTextFile (path, True, True)
@@ -21,8 +20,6 @@ Script jdTestDump ()
 	jdTestWrite ("C:\\jaws-history.txt", GetSpeechHistory ())
 	ClearSpeechHistory ()
 EndScript
-'@
-Add-Content "$settings\claude.jss" $dumpJss, @'
 
 Script jdTestKeys ()
 	var string keys = "M L D X N C P H", string k, string all, int i
