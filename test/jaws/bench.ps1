@@ -37,14 +37,22 @@ function Press($k) {
 		$jaws.RunScript("jdKey$($JD[$Matches[1]])") | Out-Null
 		Start-Sleep 4; return 1
 	}
-	# A JAWS list dialog holds the script call until it closes. Its keys come from another process, through
-	# JAWS, since other programs' keys can't reach JAWS's windows; Escape if it is still open after them.
-	if ($k -match '^list:([^:]+):(.+)$') {
-		$typed = $Matches[2] -split ' '
-		$job = Start-Job { param($ks) $j = New-Object -ComObject FreedomSci.JawsApi; Start-Sleep 4
-			foreach ($k in @($ks) + 'Escape', 'Escape') { $j.RunFunction("TypeKey(""$k"")") | Out-Null; Start-Sleep 1 } } -ArgumentList (, $typed)
+	# A JAWS list dialog may hold the script call until it closes, so its keys come from another process,
+	# through JAWS, since other programs' keys can't reach JAWS's windows. One left open is closed.
+	if ($k -match '^list:([^:]+):([^:]+):(.+)$') {
+		$typed = $Matches[3] -split ' '
+		$job = Start-Job {
+			param($title, $ks)
+			Add-Type -Namespace L -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+			$j = New-Object -ComObject FreedomSci.JawsApi
+			foreach ($i in 1..20) { if ([L.U]::FindWindow($null, $title) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
+			Start-Sleep 1
+			foreach ($k in $ks) { "$k through JAWS: $($j.RunFunction("TypeKey(""$k"")"))"; Start-Sleep 1 }
+			$h = [L.U]::FindWindow($null, $title)
+			if ($h -ne [IntPtr]::Zero) { "$title still open; closing it"; [L.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+		} -ArgumentList $Matches[2], $typed
 		$jaws.RunScript($bound[$Matches[1]]) | Out-Null
-		Stop-Job $job; Remove-Job $job -Force; Start-Sleep 1
+		Wait-Job $job -Timeout 30 | Out-Null; Receive-Job $job | Out-Host; Remove-Job $job -Force; Start-Sleep 1
 		return 1 + $typed.Count
 	}
 	if ($k -eq 'Escape') { $jaws.RunFunction('TurnOffFormsMode') | Out-Null }
@@ -55,10 +63,9 @@ function Press($k) {
 
 $CAP = 40
 $projects = "/\/projects$/.test(location.pathname) || /^Projects/.test(document.querySelector('#jawde-dialog[open]')?.textContent)"
-$FROM = @{
-	box = "document.querySelector('[data-testid=chat-input]').focus()"
-	reply = "(() => { const h = [...document.querySelectorAll('[role=article]')].at(-1).querySelector('h3'); h.tabIndex = -1; h.focus(); })()"
-}
+# She starts in the message box, just after Claude replied, or reading that reply: there by JAWS's own
+# Escape and Shift+H, so JAWS's cursor and the browser's focus are wherever JAWS leaves them.
+$BOX = "document.querySelector('[data-testid=chat-input]').focus()"
 # Each task: where she starts, what JAWS says on arrival, where focus is on arrival (or for Projects, the page
 # or JAWDE's list being open), what shows the job is done, and the ways there: keys pressed once, a key
 # pressed until arrival (at most $CAP times), then the keys that finish the job.
@@ -70,10 +77,11 @@ $TASKS = @(
 			@{ way = 'Esc, Ctrl+Home, Down…'; who = 'Typical'; pre = 'Escape', 'Control+Home'; step = 'DownArrow' }
 			@{ way = 'Shift+Tab…'; who = 'Typical'; step = '+{TAB}' }
 			@{ way = 'Esc, Shift+H…'; who = 'Expert'; pre = @('Escape'); step = 'Shift+H' }
-			@{ way = 'Insert+F6, End, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F6:End Enter') }
+			@{ way = 'Insert+F6, End, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F6:Heading List:End Enter') }
 			@{ way = 'Alt+Shift+L'; who = 'JAWDE'; pre = @('jawde:L') }) }
 	@{ task = 'Message box'; from = 'reply'; say = { 'Write your prompt to Claude' }
-		at = "document.activeElement?.dataset.testid === 'chat-input'"; done = "document.activeElement?.dataset.testid === 'chat-input'"
+		# Focus stays in the box while JAWS reads the reply, so only what JAWS says counts as arriving.
+		done = "document.activeElement?.dataset.testid === 'chat-input'"
 		ways = @(
 			@{ way = 'Tab…'; who = 'Typical'; step = '{TAB}' }
 			@{ way = 'Down…, Enter'; who = 'Typical'; step = 'DownArrow'; fin = @('Enter') }
@@ -90,7 +98,7 @@ $TASKS = @(
 		ways = @(
 			@{ way = 'Esc, Ctrl+Home, Down…, Enter'; who = 'Typical'; pre = 'Escape', 'Control+Home'; step = 'DownArrow'; fin = @('Enter') }
 			@{ way = 'Shift+Tab…, Enter'; who = 'Typical'; step = '+{TAB}'; fin = @('{ENTER}') }
-			@{ way = 'Insert+F7, P, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F7:p Enter') }
+			@{ way = 'Insert+F7, P, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F7:Links List:p Enter') }
 			@{ way = 'Alt+Shift+P'; who = 'JAWDE'; pre = @('jawde:P'); close = $true }) }
 )
 
@@ -103,8 +111,9 @@ function Trial($app, $t, $w, $n) {
 	Start-Sleep 3
 	Ready $win $usable "$app $($t.task) $n $($w.way)" | Out-Host
 	if (-not $desk -and (Page "!!document.getElementById('jawde-root')") -ne $jawde) { throw "JAWDE should be $(if ($jawde) { 'on' } else { 'off' })" }
-	node test/jaws/cdp.mjs $FROM[$t.from] | Out-Null
-	Start-Sleep 2; $jaws.StopSpeech() | Out-Null; Said | Out-Null
+	node test/jaws/cdp.mjs $BOX | Out-Null; Start-Sleep 2
+	if ($t.from -eq 'reply') { $jaws.RunFunction('TurnOffFormsMode') | Out-Null; $jaws.RunScript($bound['Shift+H']) | Out-Null; Start-Sleep 1 }
+	$jaws.StopSpeech() | Out-Null; $start = Said
 	$say = & $t.say
 	$heard = @(); $keys = 0; $hit = $false
 	foreach ($k in (@($w.pre) + @(if ($w.step) { @($w.step) * $CAP }) | Where-Object { $_ })) {
@@ -117,7 +126,7 @@ function Trial($app, $t, $w, $n) {
 	# The desktop's Projects list is JAWS's own dialog, heard by now.
 	if ($w.close -and $desk) { $jaws.RunFunction('TypeKey("Escape")') | Out-Null; Start-Sleep 1 }
 	$r = [ordered]@{ app = $app; task = $t.task; messages = $n; who = $w.who; way = $w.way; keys = $keys; ok = $ok; capped = -not $hit
-		words = [regex]::Matches(($heard -join ' '), '[\p{L}\p{N}]+').Count; heard = $heard }
+		words = [regex]::Matches(($heard -join ' '), '[\p{L}\p{N}]+').Count; heard = $heard; start = $start }
 	"$app | $($t.task) | $n | $($w.way) | keys $keys | words $($r.words) | $(if ($ok) { 'arrived' } elseif ($hit) { 'arrived, not done' } else { 'never arrived' })" | Out-Host
 	$r
 }
