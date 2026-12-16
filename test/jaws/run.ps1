@@ -118,7 +118,7 @@ if ($Only -eq 'all') {
 	# From the new chat, pick the first chat in JAWS's list and land on its latest reply.
 	# JAWS's list dialog holds the script call until it closes, so Enter comes from another process.
 	Desk 'chats-pick' {
-		Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 4; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")'
+		Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 4; Add-Type -AssemblyName System.Windows.Forms; Add-Type -Namespace W -Name U -MemberDefinition ''[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);''; $h = [W.U]::FindWindow($null, ''JAWS Activation''); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2 }; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")'
 		$jaws.RunScript('jdKeyChats') | Out-Null; Start-Sleep 8
 	}
 	Stop-Process -Id $claude.Id
@@ -146,7 +146,7 @@ Step 'open' { }
 # Windows' Alt+Shift (its keyboard-language switch) swallows program-typed Alt+Shift keys, so they go to
 # the page as trusted key events over DevTools; JAWS has no Alt+Shift keys of its own to miss.
 function PageKey($k) { node test/jaws/cdp.mjs keys $k; Start-Sleep 3 }
-foreach ($k in 'M', 'L', 'H') { Step "alt-shift-$k" { PageKey $k }; if ($k -eq 'H') { Key '{ESC}' } }
+foreach ($k in 'M', 'L', 'H') { Step "alt-shift-$k" { PageKey $k }; if ($k -eq 'H') { node test/jaws/cdp.mjs keys Escape; Start-Sleep 1 } }
 Step 'conversation' { PageKey 'M'; node test/jaws/cdp.mjs type 'What is a good name for a cat?'; Start-Sleep 1; PageKey 'L'; Start-Sleep 6 }
 Mark 'end'
 Ready $claude $deskOk 'saving the history'
