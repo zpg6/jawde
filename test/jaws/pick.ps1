@@ -11,6 +11,7 @@ foreach ($i in 1..30) {
 	Start-Sleep 1
 	foreach ($t in 'Account Sign In', 'JAWS Activation') { $n = [W.U]::FindWindow($null, $t); if ($n -ne [IntPtr]::Zero) { [W.U]::PostMessage($n, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null } }
 	$h = [W.U]::FindWindow($null, $Title)
+	if ($i -eq 5) { 'top-level windows: ' + ((Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.ProcessName)='$($_.MainWindowTitle)'" }) -join ', ') }
 	if ($h -eq [IntPtr]::Zero) { if ($sent) { exit 0 } else { continue } }
 	[W.U]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 	[System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); $sent = $true; Start-Sleep 2

@@ -131,9 +131,9 @@ if ($Only -eq 'all') {
 	# From the new chat, pick the first chat in JAWS's list and land on its latest reply.
 	# JAWS's list dialog holds the script call until it closes, so Enter comes from another process.
 	Desk 'chats-pick' {
-		$pick = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\pick.ps1", 'Chats'
+		$pick = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\pick.ps1", 'Chats' -RedirectStandardOutput C:\pick.log
 		$jaws.RunScript('jdKeyChats') | Out-Null
-		$pick.WaitForExit(40000) | Out-Null; "picked: $($pick.ExitCode -eq 0)"; Start-Sleep 6
+		$pick.WaitForExit(40000) | Out-Null; "picked: $($pick.ExitCode -eq 0)"; Get-Content C:\pick.log; Start-Sleep 6
 	}
 	Stop-Process -Id $claude.Id
 
