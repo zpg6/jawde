@@ -81,13 +81,13 @@ $claude = Claude '/chat/live'
 foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Heard "live-$k-script" }
 } else { $claude = Claude '/chat/live' }
 
-# 3. The Chrome extension under real JAWS. Alt+Shift keys pass through JAWS to the page.
-# A DevTools port (CI only) lets the test ask the page what JAWDE did after each key.
-# JAWDE runs only on claude.ai; this copy of it also matches the local stand-in. The code is the same.
-New-Item -ItemType Directory -Force C:\ext | Out-Null; Copy-Item $PWD\manifest.json, $PWD\src, $PWD\icons C:\ext -Recurse -Force
-$m = Get-Content C:\ext\manifest.json -Raw | ConvertFrom-Json; $m.content_scripts[0].matches += 'http://127.0.0.1:8123/*'; $m | ConvertTo-Json -Depth 9 | Set-Content C:\ext\manifest.json
-$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', '--disable-features=DisableLoadExtensionCommandLineSwitch', '--load-extension=C:\ext', '--disable-extensions-except=C:\ext', 'http://127.0.0.1:8123/chat/c1'
-Start-Sleep 10
+# 3. The Chrome extension's code under real JAWS. Alt+Shift keys pass through JAWS to the page.
+# Chrome for Testing won't load an unpacked extension from the command line, so its DevTools port
+# loads JAWDE's own files into every page, the way the extension would. CI only.
+$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', 'about:blank'
+Start-Sleep 6
+node test/jaws/cdp.mjs open http://127.0.0.1:8123/chat/c1
+Start-Sleep 5
 $crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
 Front $crWin
 function Page($what) { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!document.getElementById('jawde-root'), strip: document.getElementById('jawde-strip')?.innerText.replace(/\n/g, ' | '), focus: document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').slice(0, 60) })")" }
@@ -98,10 +98,6 @@ function Shot($name) {
 	[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
 	$bmp.Save("$Out\$name.png")
 }
-Page
-"extension loaded by Chrome: $(node test/jaws/cdp.mjs "!!document.getElementById('jawde-root')")"
-node test/jaws/cdp.mjs inject
-Start-Sleep 2
 Page
 Shot 'chrome-open'
 Heard 'chrome-open' $crWin
