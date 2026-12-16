@@ -238,6 +238,7 @@
     streaming = { i: turns.length - 1 };
     if (!pageBox.querySelector('[role="feed"]')) pageBox.replaceChildren(el('<div data-testid="transcript-list" role="feed" aria-label="Chat messages" style="position:relative"></div>'));
     renderFeed();
+    scroller.scrollTop = scroller.scrollHeight; // claude.ai shows the message just sent, and follows the reply from the end
     if (flag('late')) setTimeout(() => { turns.forEach((t) => { t.fresh = false; }); renderFeed(); }, 500);
     if (!quiet) status.textContent = 'Claude is responding';
     const stop = el('<button type="button" aria-label="Stop response">Stop</button>');
@@ -254,7 +255,13 @@
         return;
       }
       const chunks = flag('demo') ? DEMO[Math.min(asked, DEMO.length - 1)] : REPLY;
-      if (i < chunks.length) { turns[streaming.i].text += chunks[i++]; renderFeed(); return; }
+      if (i < chunks.length) {
+        const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8;
+        turns[streaming.i].text += chunks[i++];
+        renderFeed();
+        if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+        return;
+      }
       asked++;
       finish(flag('error') ? 'Claude’s response stopped with an error' : 'Claude finished the response');
     }, +(q.get('speed') || 150));

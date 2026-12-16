@@ -69,6 +69,11 @@ Add-Type -Namespace W -Name U -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+[StructLayout(LayoutKind.Sequential)] public struct AppBar { public int size; public IntPtr wnd; public uint msg, edge; public int l, t, r, b; public IntPtr param; }
+[DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint m, ref AppBar d);
+// ABM_SETSTATE to ABS_AUTOHIDE; returns ABM_GETSTATE.
+public static uint AutoHideTaskbar() { var d = new AppBar { wnd = FindWindow("Shell_TrayWnd", null), param = (IntPtr)1 }; d.size = Marshal.SizeOf(d); SHAppBarMessage(10, ref d); return (uint)SHAppBarMessage(4, ref d); }
 '@
 $jaws = New-Object -ComObject FreedomSci.JawsApi
 Start-Process node -ArgumentList 'test/jaws/server.mjs' -WindowStyle Hidden
@@ -159,6 +164,8 @@ if ($Only -eq 'all') {
 # The demo video: real JAWS and its own voice, recorded off the virtual sound card, with the screen.
 if ($Only -eq 'demo') {
 	New-Item -ItemType Directory -Force C:\demo | Out-Null
+	# JAWS's sign-in, activation and wizard windows show up at any time, mid-take too.
+	$pop = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\popups.ps1", 'C:\demo\popups.log'
 	# Full HD if the runner's display allows it.
 	try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "resolution unchanged: $_" }
 	"screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
@@ -168,10 +175,15 @@ if ($Only -eq 'demo') {
 	Get-Content C:\jaws-rate.txt -Encoding Unicode
 	Stop-Process -Id $claude.Id
 	"udp 4010 before recording: $(Get-NetUDPEndpoint -LocalPort 4010 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) pid $($_.OwningProcess) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" })"
+	# Nothing but the app on screen: the taskbar hides, the runner's console goes down, Claude.exe opens maximized.
+	"taskbar auto-hide: $([W.U]::AutoHideTaskbar() -band 1)"
+	(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+	$env:STANDIN_MAX = '1'
 	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw' -RedirectStandardError C:\demo\scream.err
-	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
+	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--test-type', '--disable-infobars', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
 	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
+	"chrome maximized: $([W.U]::IsZoomed($crWin.MainWindowHandle))"
 	# Where the action is, five times a second, for the auto-zoom.
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9222'
 	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p C:\demo\screen.mkv')
@@ -180,7 +192,7 @@ if ($Only -eq 'demo') {
 	$vid = [Diagnostics.Process]::Start($psi)
 	# Where each part starts in the video, for editing.
 	function Mark($what) { "$((([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - $vidStart) / 1000).ToString('0.0')) $what" | Add-Content C:\demo\marks.txt; "mark: $what" }
-	function Act($what, [scriptblock]$act, $wait) { Close-Popups; Mark $what; & $act; Start-Sleep $wait }
+	function Act($what, [scriptblock]$act, $wait) { Mark $what; & $act; Start-Sleep $wait }
 	function PK($k) { node test/jaws/cdp.mjs keys $k | Out-Null }
 	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
 	Start-Sleep 2
@@ -193,13 +205,13 @@ if ($Only -eq 'demo') {
 	Mark 'before: find the message box by tabbing'
 	foreach ($i in 1..30) {
 		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
-		Close-Popups; [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
+		[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
 	}
 	Mark 'before: ask'
 	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
 	Mark 'before: hunt for the reply, heading by heading'
 	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
-	foreach ($i in 1..15) { Close-Popups; JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
+	foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
 	Act 'read it' { JScript 'SayAll' } 12
 	Act 'stop' { $jaws.StopSpeech() | Out-Null } 2
 
@@ -228,7 +240,7 @@ if ($Only -eq 'demo') {
 	function StandIn($path) {
 		$env:STANDIN_URL = "http://127.0.0.1:8123$path"
 		$p = Start-Process 'C:\Claude\Claude.exe' -PassThru -ArgumentList '--remote-debugging-port=9223'
-		Start-Sleep 7; $p.Refresh(); Ready $p $deskOk "Claude.exe $path"; $p
+		Start-Sleep 7; $p.Refresh(); Ready $p $deskOk "Claude.exe $path"; "  Claude.exe maximized: $([W.U]::IsZoomed($p.MainWindowHandle))"; $p
 	}
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9223'
 	Mark 'desktop before'
@@ -236,12 +248,12 @@ if ($Only -eq 'demo') {
 	Mark 'desktop before: find the message box by tabbing'
 	foreach ($i in 1..30) {
 		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
-		Close-Popups; [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
+		[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
 	}
 	Act 'desktop before: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
 	Mark 'desktop before: hunt for the reply, heading by heading'
 	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
-	foreach ($i in 1..15) { Close-Popups; JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
+	foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
 	Act 'desktop before: read it' { JScript 'SayAll' } 10
 	Act 'desktop before: stop' { $jaws.StopSpeech() | Out-Null } 2
 	Stop-Process -Id $dk.Id
@@ -260,11 +272,13 @@ if ($Only -eq 'demo') {
 	# between "narrate: <id>" and "narrated" marks, and the edit cuts the clips from jaws.wav.
 	$narration = Get-Content test/jaws/narration.json -Raw | ConvertFrom-Json
 	foreach ($n in $narration.PSObject.Properties) {
-		Close-Popups; Mark "narrate: $($n.Name)"
+		Mark "narrate: $($n.Name)"
 		$jaws.SayString($n.Value, $false) | Out-Null
 		Start-Sleep -Milliseconds (1200 + 75 * $n.Value.Length); Mark 'narrated'
 	}
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
+	Stop-Process -Id $pop.Id
+	if (Test-Path C:\demo\popups.log) { 'JAWS windows:'; Get-Content C:\demo\popups.log | Select-String -NotMatch '^\d+ seen ' }
 	if ($aud.HasExited) { "audio recorder exited early ($($aud.ExitCode)):"; Get-Content C:\demo\scream.err } else { Stop-Process -Id $aud.Id }
 	# Line the sound up with the picture by their start times, then put them together.
 	if (Test-Path C:\demo\jaws.raw.json) {

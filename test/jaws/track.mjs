@@ -1,17 +1,28 @@
 // For the demo's auto-zoom: logs, five times a second, where the action is on screen (CI only).
-// node test/jaws/track.mjs <out.jsonl> [port]   One JSON line per sample: { t, box: [x, y, w, h] | null, kind }
-// Priority: an open list or help, then what has focus, then the reply JAWDE outlined.
+// node test/jaws/track.mjs <out.jsonl> [port]   One JSON line per sample, boxes [x, y, w, h] in screen pixels:
+//   { t, kind, focus, dialog, arts }  kind: 'dialog', 'typing', 'focus' or null; focus: what has focus, or the
+//   message it is in; dialog: an open JAWDE dialog or claude.ai modal; arts: the last 3 messages, oldest first,
+//   each clipped to the viewport or null when off it (JAWS's virtual cursor moves without moving focus).
 import { appendFileSync } from 'node:fs';
 
 const [out, port = 9222] = process.argv.slice(2);
+// The window's side border is as wide as its bottom one, which outerHeight also counts.
 const EXPR = `(() => {
-  const vx = screenX + (outerWidth - innerWidth) / 2, vy = screenY + (outerHeight - innerHeight);
-  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width && r.height ? [vx + r.left, vy + r.top, r.width, r.height].map(Math.round) : null; };
-  const a = document.activeElement;
-  const dialog = document.querySelector('#jawde-dialog[open]');
-  if (dialog) return { box: box(dialog), kind: 'list' };
-  if (a && a !== document.body && a !== document.documentElement) return { box: box(a.closest('[role=article]') || a), kind: a.matches('[contenteditable], input, textarea') ? 'typing' : 'focus' };
-  return { box: box(document.querySelector('.jawde-current')), kind: 'reply' };
+  const bx = (outerWidth - innerWidth) / 2, vx = screenX + bx, vy = screenY + outerHeight - innerHeight - bx;
+  const box = (el) => {
+    const r = el?.getBoundingClientRect();
+    if (!r) return null;
+    const x = Math.max(r.left, 0), y = Math.max(r.top, 0), w = Math.min(r.right, innerWidth) - x, h = Math.min(r.bottom, innerHeight) - y;
+    return w > 0 && h > 0 ? [vx + x, vy + y, w, h].map(Math.round) : null;
+  };
+  const a = document.activeElement, on = a && a !== document.body && a !== document.documentElement;
+  const dialog = [...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog]')].find((d) => d.checkVisibility());
+  return {
+    kind: dialog ? 'dialog' : !on ? null : a.matches('[contenteditable], input, textarea') ? 'typing' : 'focus',
+    focus: on ? box(a.closest('[role=article]') || a) : null,
+    dialog: box(dialog),
+    arts: [...document.querySelectorAll('[role=article]')].slice(-3).map(box),
+  };
 })()`;
 
 let ws = null;
