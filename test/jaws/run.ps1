@@ -172,19 +172,17 @@ if ($Only -eq 'demo') {
 	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
 	Get-Content C:\jaws-rate.txt -Encoding Unicode
 	Stop-Process -Id $claude.Id
-	"udp 4010 before recording: $(Get-NetUDPEndpoint -LocalPort 4010 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) pid $($_.OwningProcess) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" })"
 	# Nothing but the app on screen: the taskbar hides, the runner's console goes down, Claude.exe opens maximized.
 	"taskbar auto-hide: $([W.U]::AutoHideTaskbar() -band 1)"
 	(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 	$env:STANDIN_MAX = '1'
-	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw' -RedirectStandardError C:\demo\scream.err
 	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--test-type', '--disable-infobars', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
 	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
 	"chrome maximized: $([W.U]::IsZoomed($crWin.MainWindowHandle))"
 	# Where the action is, five times a second, for the auto-zoom.
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9222'
-	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p C:\demo\screen.mkv')
+	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -thread_queue_size 1024 -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -thread_queue_size 1024 -f dshow -audio_buffer_size 50 -i audio="CABLE Output (VB-Audio Virtual Cable)" -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a pcm_s16le C:\demo\screen.mkv')
 	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
 	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 	$vid = [Diagnostics.Process]::Start($psi)
@@ -277,15 +275,10 @@ if ($Only -eq 'demo') {
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
 	Copy-Item C:\popups.log C:\demo\popups.log -ErrorAction SilentlyContinue
 	if (Test-Path C:\demo\popups.log) { 'JAWS windows:'; Get-Content C:\demo\popups.log | Select-String -NotMatch '^\d+ seen ' }
-	if ($aud.HasExited) { "audio recorder exited early ($($aud.ExitCode)):"; Get-Content C:\demo\scream.err } else { Stop-Process -Id $aud.Id }
-	# Line the sound up with the picture by their start times, then put them together.
-	if (Test-Path C:\demo\jaws.raw.json) {
-		$a = Get-Content C:\demo\jaws.raw.json -Raw | ConvertFrom-Json
-		$skip = [math]::Max(0, ($vidStart - $a.start) / 1000)
-		"audio: $($a.rate) Hz, $($a.bits)-bit, $($a.ch) channels; skipping $skip s to match the video"
-		ffmpeg -y -v error -i C:\demo\screen.mkv -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -ss $skip -i C:\demo\jaws.raw -c:v copy -c:a aac -b:a 128k -shortest C:\demo\jawde-demo-raw.mp4
-		ffmpeg -y -v error -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -i C:\demo\jaws.raw C:\demo\jaws.wav
-	} else { 'no audio arrived from Scream; keeping the screen recording alone' }
+	# JAWS's voice came in through VB-CABLE with the picture, on ffmpeg's one clock.
+	ffmpeg -y -v error -i C:\demo\screen.mkv -vn C:\demo\jaws.wav
+	ffmpeg -y -v error -i C:\demo\screen.mkv -c:v copy -c:a aac -b:a 128k C:\demo\jawde-demo-raw.mp4
+	ffmpeg -hide_banner -i C:\demo\jaws.wav -af astats=measure_perchannel=none -f null - 2>&1 | Select-String 'RMS level dB|Peak level dB' | ForEach-Object { "JAWS's voice: $_" }
 	"video start (epoch ms): $vidStart" | Add-Content C:\demo\marks.txt
 	Get-Content C:\demo\marks.txt
 	# Into the workspace: the artifact upload can't mix drives (the workspace is on D:).

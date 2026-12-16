@@ -46,6 +46,25 @@ jobs:
           $p = Start-Process C:\Scream\Install\helpers\devcon -ArgumentList 'install', 'Scream.inf', '*Scream' -PassThru -NoNewWindow
           if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'devcon hung installing Scream' }
 
+      # The demo records JAWS's voice through VB-CABLE, made the default device before JAWS starts:
+      # whatever plays to "CABLE Input" comes back on "CABLE Output" (see audio-probe.yml).
+      - name: VB-CABLE, for the demo's sound
+        if: inputs.only == 'demo'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip -OutFile C:\vbcable.zip
+          Expand-Archive C:\vbcable.zip C:\vbcable
+          $p = Start-Process C:\vbcable\VBCABLE_Setup_x64.exe -ArgumentList '-i', '-h' -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'VB-CABLE setup hung' }
+          Install-PSResource AudioDeviceCmdlets -TrustRepository -Quiet
+          $cable = Get-AudioDevice -List | Where-Object { $_.Type -eq 'Playback' -and $_.Name -like 'CABLE Input*' }
+          if (!$cable) { throw 'no CABLE Input playback device' }
+          Set-AudioDevice -ID $cable.ID | Out-Null
+          "default playback: $((Get-AudioDevice -Playback).Name)"
+          # Windows' microphone switch gates virtual recording devices too; the runner's user has it unset.
+          $cs = 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($k in $cs, "$cs\NonPackaged") { reg add $k /v Value /d Allow /f | Out-Null }
+
       - name: Install JAWS with its Remote Command Server
         shell: pwsh
         run: |
