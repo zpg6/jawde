@@ -116,7 +116,11 @@ if ($Only -eq 'all') {
 	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
 	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
 	# From the new chat, pick the first chat in JAWS's list and land on its latest reply.
-	Desk 'chats-pick' { $jaws.RunScript('jdKeyChats') | Out-Null; Start-Sleep 3; Key '{ENTER}'; Start-Sleep 6 }
+	# JAWS's list dialog holds the script call until it closes, so Enter comes from another process.
+	Desk 'chats-pick' {
+		Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 4; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")'
+		$jaws.RunScript('jdKeyChats') | Out-Null; Start-Sleep 8
+	}
 	Stop-Process -Id $claude.Id
 
 	# 2. The same scripts on a frozen copy of real claude.ai markup.

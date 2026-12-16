@@ -4,8 +4,10 @@
 Include "HJConst.jsh"
 Include "UIA.jsh"
 
+; JAWS wraps at the top and bottom of a page, so every heading search stops after jdMaxMoves.
 Const
 	jdComposer = "Write your prompt to Claude",
+	jdMaxMoves = 300,
 	jdReplyHead = "Claude responded",
 	jdD = "\7",
 	jdHelpText = "JAWDE keys, all Alt Shift plus a letter.\nM: message box. Type or dictate, then Enter sends.\nL: Claude's latest reply. While Claude is replying it says Waiting, and takes you there when the reply is done.\nD: start or stop dictation, in the message box.\nX: stop Claude.\nN: new chat.\nC: chats in the sidebar. Enter opens one at its latest reply.\nP: projects.\nH: these keys.\n2 and Shift+2 move between messages.\nEscape closes this."
@@ -102,11 +104,13 @@ Int Function jdGoToLatest ()
 	if IsFormsModeActive () then
 		TurnOffFormsMode ()
 	EndIf
+	var int n
 	if !MoveToHeading (S_BOTTOM, 0) then
 		return False
 	EndIf
 	while !StringStartsWith (GetCurrentHeading (), jdReplyHead)
-		if !MoveToHeading (S_PRIOR, 0) then
+		n = n + 1
+		if n > jdMaxMoves || !MoveToHeading (S_PRIOR, 0) then
 			return False
 		EndIf
 	EndWhile
@@ -184,10 +188,10 @@ Void Function jdList ()
 EndFunction
 
 ; The next or previous message's heading ("You said ...", "Claude responded ..."), skipping the
-; headings inside replies, whatever level claude.ai draws them at. If there is none, she stays put.
+; headings inside replies, whatever level claude.ai draws them at. Like JAWS's own keys, it wraps.
 Void Function jdStepMessage (int dir)
 	var int n, string h
-	while MoveToHeading (dir, 0)
+	while n < jdMaxMoves && MoveToHeading (dir, 0)
 		n = n + 1
 		h = GetCurrentHeading ()
 		if StringStartsWith (h, jdReplyHead) || StringStartsWith (h, "You said") then
@@ -195,15 +199,7 @@ Void Function jdStepMessage (int dir)
 			return
 		EndIf
 	EndWhile
-	while n > 0
-		if dir == S_NEXT then
-			MoveToHeading (S_PRIOR, 0)
-		else
-			MoveToHeading (S_NEXT, 0)
-		EndIf
-		n = n - 1
-	EndWhile
-	SayMessage (OT_ERROR, "No more messages.")
+	SayMessage (OT_ERROR, "No messages.")
 EndFunction
 
 ; 2 and Shift+2 step through the chat, as in Chrome with JAWDE. While she types, the key types.
@@ -285,7 +281,11 @@ Script jdKeyNewChat ()
 	jdCancelWait ()
 	if !jdPress ("New chat", UIA_HyperlinkControlTypeId) then
 		SayMessage (OT_ERROR, "No New chat link.")
+		return
 	EndIf
+	; Pressing the link leaves her on it; the new chat's message box is where she goes next.
+	Delay (10)
+	jdMessageBox ()
 EndScript
 
 Script jdKeyChats ()
