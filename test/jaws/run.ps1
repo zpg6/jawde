@@ -77,6 +77,8 @@ public static uint AutoHideTaskbar() { var d = new AppBar { wnd = FindWindow("Sh
 '@
 $jaws = New-Object -ComObject FreedomSci.JawsApi
 Start-Process node -ArgumentList 'test/jaws/server.mjs' -WindowStyle Hidden
+# JAWS's sign-in, activation and wizard windows can show at any time; a closer runs for the whole run.
+$pop = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\popups.ps1", 'C:\popups.log'
 
 # JAWS's own windows that can take focus mid-run: the account prompt, the demo-mode notice, the wizard.
 $POPUPS = 'Account Sign In', 'JAWS Activation', 'JAWS Startup Wizard', 'Startup Wizard'
@@ -150,7 +152,7 @@ if ($Only -eq 'all') {
 	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
 	# From the new chat, open the first chat as if picked from JAWS's list (the list itself is JAWS's own
 	# dialog, shown in the Chats step) and land on its latest reply.
-	Desk 'chats-pick' { $jaws.RunScript('jdTestPick') | Out-Null; Start-Sleep 8 }
+	Desk 'chats-pick' { "jdTestPick ran: $($jaws.RunScript('jdTestPick'))"; Start-Sleep 8 }
 	Stop-Process -Id $claude.Id
 
 	# What JAWS must have said at each desktop step.
@@ -165,7 +167,6 @@ if ($Only -eq 'all') {
 if ($Only -eq 'demo') {
 	New-Item -ItemType Directory -Force C:\demo | Out-Null
 	# JAWS's sign-in, activation and wizard windows show up at any time, mid-take too.
-	$pop = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\popups.ps1", 'C:\demo\popups.log'
 	# Full HD if the runner's display allows it.
 	try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "resolution unchanged: $_" }
 	"screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
@@ -277,7 +278,7 @@ if ($Only -eq 'demo') {
 		Start-Sleep -Milliseconds (1200 + 75 * $n.Value.Length); Mark 'narrated'
 	}
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
-	Stop-Process -Id $pop.Id
+	Copy-Item C:\popups.log C:\demo\popups.log -ErrorAction SilentlyContinue
 	if (Test-Path C:\demo\popups.log) { 'JAWS windows:'; Get-Content C:\demo\popups.log | Select-String -NotMatch '^\d+ seen ' }
 	if ($aud.HasExited) { "audio recorder exited early ($($aud.ExitCode)):"; Get-Content C:\demo\scream.err } else { Stop-Process -Id $aud.Id }
 	# Line the sound up with the picture by their start times, then put them together.
@@ -330,3 +331,5 @@ if ($parts[0].Trim()) { Save 'chrome-before' $parts[0].Trim() }
 # What JAWS must have said at each step.
 $heard = @{ 'alt-shift-M' = 'Write your prompt to Claude\s+edit'; 'M-after-switch' = 'Write your prompt to Claude\s+edit'; 'alt-shift-L' = 'Claude responded'; 'conversation' = 'Write your prompt to Claude\s+edit' }
 foreach ($s in $heard.Keys) { if ((Get-Content "$Out\chrome-$s.txt" -Raw) -notmatch $heard[$s]) { throw "JAWS didn't say /$($heard[$s])/ in chrome-$s" } }
+
+if (Test-Path C:\popups.log) { 'JAWS windows:'; Get-Content C:\popups.log | Select-String -NotMatch '^\d+ seen ' }

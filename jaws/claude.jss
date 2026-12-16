@@ -178,6 +178,10 @@ EndFunction
 ; Opens the picked item; a chat lands on its latest reply.
 Void Function jdOpen (string idx, int pick)
 	Pause ()
+	; From the message box (forms mode), the link is only reachable by the virtual cursor.
+	if IsFormsModeActive () then
+		TurnOffFormsMode ()
+	EndIf
 	if MoveToTagWithAttributeByIndex (StringToInt (StringSegment (idx, jdD, pick)), "A", "href", True) then
 		EnterKey ()
 		if gjdPath == "/chat/" then
