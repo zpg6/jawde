@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../fixture/app.html', import.meta.url));
+const live = readFileSync(new URL('../fixture/claude-live.html', import.meta.url));
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const API = {
   '/api/organizations': [{ uuid: 'org1' }],
@@ -11,7 +12,7 @@ const API = {
 };
 createServer((req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
-  if (!path.startsWith('/api/')) return res.writeHead(200, { 'content-type': 'text/html' }).end(app);
+  if (!path.startsWith('/api/')) return res.writeHead(200, { 'content-type': 'text/html' }).end(path === '/chat/live' ? live : app);
   if (!(path in API)) return res.writeHead(404).end('{}');
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(API[path]));
 }).listen(8123, '127.0.0.1');

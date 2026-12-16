@@ -8,6 +8,8 @@ import AxeBuilder from '@axe-core/playwright';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const app = readFileSync(new URL('./fixture/app.html', import.meta.url), 'utf8');
+// A frozen copy of a real claude.ai chat (December 2026): its markup, without scripts or styles.
+const live = readFileSync(new URL('./fixture/claude-live.html', import.meta.url), 'utf8');
 const hour = 3600e3;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
 const CHATS = [
@@ -52,7 +54,7 @@ before(async () => {
   });
   await ctx.route('https://claude.ai/**', async (route) => {
     const url = new URL(route.request().url());
-    if (!url.pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: app });
+    if (!url.pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: url.pathname === '/chat/live' ? live : app });
     if (apiDelay) await new Promise((r) => setTimeout(r, apiDelay));
     if (apiDown) return route.fulfill({ status: 403, body: '{}' });
     const json = (v) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(v) });
@@ -498,6 +500,21 @@ test('the lists open centered, even under claude.ai\'s style reset', async () =>
   await page.waitForSelector('#jawde-dialog a');
   const { x, y } = await page.$eval('#jawde-dialog', (d) => { const b = d.getBoundingClientRect(); return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }; });
   assert.ok(Math.abs(x - 650) < 4 && Math.abs(y - 400) < 4, `centered at ${x},${y}`);
+  await page.close();
+});
+
+test('on real claude.ai markup: four messages, Alt+Shift+L lands on the newest reply at level 2, Alt+Shift+M finds the real box', async () => {
+  const page = await open('/chat/live');
+  assert.equal(await page.$$eval('[role="feed"] [role="article"]', (a) => a.length), 4);
+  await keys(page, 'L');
+  const f = await focused(page);
+  assert.deepEqual([f.tag, f.pos], ['H3', '4']);
+  assert.match(f.text, /^Claude responded: To make it gluten free/);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-level')), '2');
+  assert.deepEqual(await page.$$eval('[role="article"] h3.sr-only', (hs) => hs.map((h) => h.getAttribute('aria-level'))), ['2', '2', '2', '2']);
+  await keys(page, 'M');
+  const m = await focused(page);
+  assert.deepEqual([m.testid, m.hidden], ['chat-input', false]);
   await page.close();
 });
 

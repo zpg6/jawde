@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const app = readFileSync(new URL('./fixture/app.html', import.meta.url), 'utf8');
+const live = readFileSync(new URL('./fixture/claude-live.html', import.meta.url), 'utf8');
 const iso = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 let ctx;
 
@@ -21,7 +22,7 @@ before(async () => {
   await ctx.route('https://claude.ai/**', (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (v) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(v) });
-    if (!p.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: app });
+    if (!p.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: p === '/chat/live' ? live : app });
     if (p === '/api/organizations') return json([{ uuid: 'org1' }]);
     if (p.endsWith('/chat_conversations_v2')) return json({ data: [{ uuid: 'c1', name: 'Trip plan', updated_at: iso(2), project: null }, { uuid: 'c3', name: 'Tomato care', updated_at: iso(5), project: { uuid: 'p1', name: 'Garden' } }] });
     if (p.endsWith('/projects')) return json([{ uuid: 'p1', name: 'Garden', updated_at: iso(1), archived_at: null }]);
@@ -95,6 +96,7 @@ async function sameOrder(page) {
 
 for (const [what, path, setup] of [
   ['a chat', '/chat/c1', null],
+  ['real claude.ai markup', '/chat/live', null],
   ['a chat with h3 reply headings', '/chat/c1?h3', null],
   ['a long chat with only nearby messages mounted', '/chat/c1?virtual', null],
   ['the chats list open', '/chat/c1', (p) => p.keyboard.press('Alt+Shift+C')],
