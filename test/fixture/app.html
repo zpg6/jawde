@@ -116,7 +116,17 @@
       from = Math.max(0, Math.floor(scroller.scrollTop / ROW) - 1);
       to = Math.min(turns.length, Math.ceil((scroller.scrollTop + scroller.clientHeight) / ROW) + 1);
     }
-    feed.innerHTML = turns.slice(from, to).map((t, k) => rowHtml(t, from + k)).join('');
+    // Row by row, as claude.ai's React does: a row is replaced only when its own markup changes, so a screen
+    // reader's place in the other rows (and in a finished reply) survives the update.
+    const src = turns.slice(from, to).map((t, k) => rowHtml(t, from + k));
+    const last = feed.__src || [];
+    src.forEach((h, k) => {
+      if (h === last[k] && feed.children[k]) return;
+      const row = el(h);
+      if (feed.children[k]) feed.children[k].replaceWith(row); else feed.append(row);
+    });
+    while (feed.children.length > src.length) feed.lastElementChild.remove();
+    feed.__src = src;
   }
   scroller.addEventListener('scroll', () => flag('virtual') && renderFeed());
 
