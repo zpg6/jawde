@@ -1,6 +1,6 @@
 # For the demo video: closes JAWS's sign-in, activation and wizard windows, and the runner's paging-file notice,
-# whenever they show, twice a second,
-# and logs every titled window it sees once, with its class and process, in epoch ms to line up with the video.
+# whenever they show, twice a second, and logs every titled window it sees once, with its class and process,
+# in epoch ms to line up with the video.
 # A window that stays open gets, a second apart: WM_CLOSE, SC_CLOSE, its Close button, then hidden (or its
 # process ended, if that isn't jfw.exe). The pattern matches no title of JAWS's main window.
 param([string]$Log)

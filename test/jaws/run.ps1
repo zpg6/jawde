@@ -209,8 +209,9 @@ if ($Only -eq 'demo') {
 	[W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null
 	Start-Sleep 8
 	Mark 'before: find the message box by tabbing'
+	# By its name: the page keeps a hidden copy of the box, also chat-input, and Tab lands in it too.
 	foreach ($i in 1..30) {
-		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
+		if ((node test/jaws/cdp.mjs "document.activeElement.ariaLabel || ''") -eq '"Write your prompt to Claude"') { break }
 		[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
 	}
 	Mark 'before: ask'
@@ -249,7 +250,7 @@ if ($Only -eq 'demo') {
 	$dk = StandIn '/chat/k1?demo&speed=120'
 	Mark 'desktop before: find the message box by tabbing'
 	foreach ($i in 1..30) {
-		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
+		if ((node test/jaws/cdp.mjs "document.activeElement.ariaLabel || ''") -eq '"Write your prompt to Claude"') { break }
 		[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
 	}
 	Act 'desktop before: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
