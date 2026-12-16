@@ -190,7 +190,7 @@ if ($Only -eq 'demo') {
 	$onReply = "(() => { const a = [...document.querySelectorAll('[role=article]')].at(-1), f = document.activeElement; return f === a || (a.contains(f) && /^H\d$/.test(f.tagName)); })()"
 	function Hunt {
 		"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"; JScript 'TopOfFile'; Start-Sleep 2
-		foreach ($i in 1..16) { JScript 'MoveToNextHeading'; Start-Sleep 2.8; if ((node test/jaws/cdp.mjs $onReply) -eq 'true') { "  on the reply after $i"; break } }
+		foreach ($i in 1..16) { JScript 'MoveToNextHeading'; Start-Sleep 4; if ((node test/jaws/cdp.mjs $onReply) -eq 'true') { "  on the reply after $i"; break } }
 	}
 	Start-Sleep 2
 
@@ -213,18 +213,20 @@ if ($Only -eq 'demo') {
 	Mark 'after'
 	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/chat/k1?demo&speed=120'
 	Ready $crWin $chromeOk 'the demo'
-	Start-Sleep 5 # JAWDE ready, Alt Shift H for help
-	Act 'message box' { PK M } 3
+	# JAWS reads out the page as it opens, then JAWDE says it is ready. Every wait below lets JAWS finish
+	# at its default pace, measured from takes, so no part's speech runs into the next.
+	Start-Sleep 14
+	Act 'message box' { PK M } 5
 	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
-	Act 'wait for the reply' { PK L; Replied } 5
+	Act 'wait for the reply' { PK L; Replied } 8
 	# Say All reads to the end of the page and stops there: FSAPI's StopSpeech cuts only the line it's on.
-	Act 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 42
-	Act 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L; Replied } 5
-	Act 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 22
-	Act 'older chats' { PK C } 5
-	Act 'open one' { PK Enter } 8
-	Act 'help' { PK H } 12
-	Act 'close help' { PK Escape } 4
+	Act 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 60
+	Act 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L; Replied } 8
+	Act 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 36
+	Act 'older chats' { PK C } 9
+	Act 'open one' { PK Enter } 11
+	Act 'help' { PK H } 16
+	Act 'close help' { PK Escape } 7
 
 	# DESKTOP: the stand-in Claude.exe with JAWDE's JAWS scripts. It is our own Electron app, so its
 	# DevTools port can feed the tracker; JAWS ignores keys a program types, so its keys run through JAWS's API.
@@ -238,11 +240,12 @@ if ($Only -eq 'demo') {
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9223'
 	Mark 'desktop after'
 	$dk = StandIn '/chat/k1?demo&speed=120'
-	Act 'desktop: message box' { JScript 'jdKeyMessage' } 3
+	Start-Sleep 10 # JAWS reads the desktop as the app opens, then the page
+	Act 'desktop: message box' { JScript 'jdKeyMessage' } 5
 	Act 'desktop: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
-	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest'; Replied } 5
-	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 4
-	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
+	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest'; Replied } 9
+	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 6
+	Act 'desktop: next message' { JScript 'jdNextMessage' } 7
 	Stop-Process -Id $trk.Id
 	Mark 'end'
 	# Narration for the edit, so the video speaks for itself: JAWS says each title card and key on its own,
