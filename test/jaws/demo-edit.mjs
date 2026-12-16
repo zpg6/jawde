@@ -49,15 +49,16 @@ const HUD = {
   'desktop: wait for the reply': [['Alt', 'Shift', 'L'], 'Latest reply', 'Waiting.'],
   'desktop: read it all': [['Insert', '↓'], 'Say All', ''],
   'desktop: stop reading': [['Ctrl'], 'Stop speech', ''],
+  'desktop: back to the reply': [['Shift', '2'], 'Previous message', 'Claude responded: Potato leek soup…'],
   'desktop: previous message': [['Shift', '2'], 'Previous message', 'You said: What is an easy dinner…'],
-  'desktop: next message': [['2'], 'Next message', 'Claude responded, heading level 2'],
+  'desktop: next message': [['2'], 'Next message', 'Claude responded: Potato leek soup…'],
 };
 
 // The eased camera: aim at the tracked box (padded, 16:9, never closer than 45% of the screen),
 // hold while the target barely moves, and glide with a critically damped spring.
 // What each step is about, for the camera: the focused control, the latest reply, the one before it, or a dialog.
 const SUBJECT = { 'wait for the reply': 'last', 'read it all': 'last', 'stop reading': 'last', 'read the follow-up': 'last', 'open one': 'last',
-  'previous message': 'prev', 'next message': 'last', 'older chats': 'dialog', 'help': 'dialog' };
+  'back to the reply': 'last', 'previous message': 'prev', 'next message': 'last', 'older chats': 'dialog', 'help': 'dialog' };
 const TASKBAR = 0, WMAX = Math.floor(((SH - TASKBAR) * 16) / 9 / 2) * 2; // the taskbar auto-hides in takes since 14
 // What the camera frames at t: the subject of the latest action in this part, or nothing before the first one.
 function subject(t, t0) {
