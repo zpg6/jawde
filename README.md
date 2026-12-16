@@ -48,10 +48,10 @@ The strip at the top shows the last JAWDE key pressed and what JAWDE said; **Key
 
 ## Install
 
-JAWDE isn't in the Chrome Web Store yet. **[Install steps](INSTALL.md)**, by keyboard with JAWS or for a sighted helper, take about five minutes.
+JAWDE isn't in the Chrome Web Store yet. **[Install steps](INSTALL.md)**, by keyboard with JAWS or for a sighted helper, take about five minutes. For the Claude desktop app, JAWDE is a set of JAWS scripts with the same keys: [install them](INSTALL.md#claude-desktop-app).
 
 ## Status
 
-Tested on the live claude.ai in Chrome (December 2026), and against a model of how JAWS reads the page. A first session with JAWS itself is next. File uploads, artifacts, model choice and settings are left as claude.ai has them. When claude.ai changes its page, the fix usually goes in the `SEL` table at the top of [src/content.js](src/content.js).
+Tested on the live claude.ai in Chrome (December 2026). The desktop scripts are compiled and run by real JAWS 2027 on a Windows machine on each [JAWS run](.github/workflows/jaws.yml), which records what JAWS says. A first session with a JAWS user is next. File uploads, artifacts, model choice and settings are left as claude.ai has them. When claude.ai changes its page, the fix usually goes in the `SEL` table at the top of [src/content.js](src/content.js).
 
 <sup>1</sup> 55% of 1,780 screen reader users named JAWS their main one in [WebAIM's 2026 survey](https://webaim.org/projects/screenreadersurvey11/).

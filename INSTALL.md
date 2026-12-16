@@ -24,3 +24,14 @@ Extract the new zip over the same folder, then press **Reload** on JAWDE's card 
 ## If typing jumps around after Alt+Shift+M
 
 JAWS didn't switch to forms mode; its "Semi-Auto Forms Mode" setting does this. Press Enter once in the message box, then type.
+
+## Claude desktop app
+
+In the Claude desktop app, JAWDE is a set of JAWS scripts with the same Alt+Shift keys. Claude itself isn't changed. JAWS loads the scripts whenever Claude is in front.
+
+1. **Download.** In Chrome, Ctrl+L, type `github.com/zpg6/jawde/releases/latest/download/jawde-jaws.zip`, Enter.
+2. **Unzip.** As in step 2 above, but for `jawde-jaws`. It extracts into Downloads\jawde-jaws.
+3. **Install.** In that folder, press I until JAWS says "install", then Enter. If Windows says it protected your PC, choose **More info**, then **Run anyway**. A window says "JAWS 2027: installed."; press any key to close it. JAWS must have been started at least once.
+4. **Check.** Switch to Claude (Alt+Tab away and back) and press Alt+Shift+H.
+
+Differences from Chrome: Alt+Shift+C lists the chats in Claude's sidebar, and there is no helper strip.
