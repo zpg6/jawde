@@ -198,8 +198,9 @@ if ($Only -eq 'demo') {
 	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
 	# Until Claude has finished replying: Alt+Shift+L lands then, and Say All before it reads a page still changing.
 	function Replied { foreach ($i in 1..120) { if ((node test/jaws/cdp.mjs "![...document.querySelectorAll('button')].some(b => b.ariaLabel == 'Stop response')") -eq 'true') { return }; Start-Sleep 0.5 } }
-	# A key she presses cuts JAWS off; a script run through its API does not, so each heading would queue behind the last.
-	function Hunt { "  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"; foreach ($i in 1..15) { $jaws.StopSpeech() | Out-Null; JScript 'MoveToNextHeading'; Start-Sleep 1.8 } }
+	# She hears each heading out. A script run through JAWS's API doesn't cut JAWS off as her key would, so a
+	# faster pace queues the headings into the next part.
+	function Hunt { "  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"; foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 2.8 } }
 	Start-Sleep 2
 
 	# BEFORE: plain JAWS in a ten-message chat, the way she had to do it.
