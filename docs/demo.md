@@ -24,7 +24,7 @@ Speech is simulated from a model of JAWS; the pages are real claude.ai with test
 
 **Insert+Down Arrow**
 
-- JAWS: “List of 3 items. Garlic shrimp pasta: cook spaghetti, and meanwhile sauté shrimp in butter with garlic…”
+- JAWS: “List of 3 items. Garlic shrimp pasta: cook spaghetti, and meanwhile sauté shrimp…”
 - *Say All reads the reply; Control stops it.*
 
 **Alt+Shift+C**
