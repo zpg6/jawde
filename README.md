@@ -12,7 +12,7 @@ Every key is Alt+Shift plus one letter. They work in the message box (forms mode
 | --- | --- |
 | Alt+Shift+M | **Message box.** Type, or dictate, and press Enter to send. |
 | Alt+Shift+L | **Latest reply.** Takes you to the heading of Claude's newest reply. If Claude is still replying, you hear "Waiting." and JAWDE takes you there when the reply is done. |
-| Alt+Shift+D | **Dictate.** Starts or stops claude.ai dictation ("Dictating." / "Dictation off."). |
+| Alt+Shift+D | **Dictate.** Starts or stops claude.ai dictation ("Dictating." / "Dictation off.") and takes you to the message box, so Enter sends what you said. |
 | Alt+Shift+X | **Stop** Claude while it is replying. |
 | Alt+Shift+N | **New chat.** |
 | Alt+Shift+C | **Chats.** Lists your recent chats. Enter opens one at its latest reply. |
@@ -77,7 +77,7 @@ npx playwright install chromium
 npm test
 ```
 
-The 38 tests load the real extension into Chromium and run it on a stand-in claude.ai, [test/fixture/app.html](test/fixture/app.html). The stand-in follows claude.ai's December 2026 markup:
+The tests load the real extension into Chromium and run it on a stand-in claude.ai, [test/fixture/app.html](test/fixture/app.html). The stand-in follows claude.ai's December 2026 markup:
 
 - a virtual `role="feed"` that only renders nearby messages
 - hidden headings at level 2 or 3, with variants where they're missing, hidden or appear late
@@ -95,6 +95,28 @@ The tests record speech the way JAWS would hear it: text set in a live region th
 - the lists: their failure path, a slow load she has already left, picking the chat she is in, and closing them
 - held speech, virtual-list scrolling and redraws
 - an axe scan of JAWDE's lists
+
+### A model of JAWS
+
+[tools/jaws-sim.js](tools/jaws-sim.js) models how JAWS reads a page in Chrome:
+- the virtual buffer, which skips hidden content and everything outside an open dialog;
+- what it says when focus moves;
+- forms mode turning on in edit boxes, where quick keys go to the page instead;
+- the 1 to 6, H, B and E quick keys, Say All, and the Insert+F6 and Insert+F7 lists;
+- live regions, which it speaks only if they were on the page before they changed.
+
+A test checks that it sees the same headings, links, buttons and edit boxes as Chrome's own accessibility tree.
+
+It also runs each task the way a JAWS user would and scores it: keys pressed, words heard (and how many of them were JAWDE's), anything announced twice, and how long after a reply finishes she lands on it. It runs on the stand-in in the tests, and the same file can be pasted into the DevTools console on the live claude.ai (`await __jaws.task('ask')`, then `__jaws.report()`).
+
+| Task | Keys | Words from JAWDE | Result |
+| --- | --- | --- | --- |
+| Get to the message box from anywhere | 1 | 0 | edit box, forms mode on |
+| Send, then go to the reply | 2 | 1 ("Waiting.") | on the reply's heading 0.8 s after it finishes |
+| The same with plain JAWS, from the message box | 3 or more | | Escape, then Shift+H once per heading in the reply |
+| Open an older chat | 2 | 2 | on its latest reply |
+| Open a project and start writing | 3 | 2 | in the project's message box |
+| Stop Claude | 1 | 1 | stopped |
 
 I broke each behavior on purpose, one at a time, to confirm a test fails for each. Three of those breaks first went unnoticed, and the stronger tests that replaced them caught real bugs, now fixed.
 

@@ -181,6 +181,8 @@
         actions.message();
         return say('No dictation here. Windows+H dictates.');
       }
+      // Dictated words land in the message box, so she does too, ready to press Enter.
+      if (!composer()?.contains(document.activeElement)) actions.message();
       b.click();
       setTimeout(() => {
         const now = find(SEL.dictate);

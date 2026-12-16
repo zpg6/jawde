@@ -318,12 +318,16 @@ test('Alt+Shift keys never type into the box, and a held key never reaches Chrom
   await page.close();
 });
 
-test('dictation presses claude.ai\'s Dictate button and says its state', async () => {
-  const page = await open('/new');
+test('dictation from a reply presses claude.ai\'s Dictate button, says its state and leaves her in the message box', async () => {
+  const page = await open('/chat/c1');
+  await keys(page, 'L');
   await keys(page, 'D');
   await heard(page, /^Dictating\.$/);
+  const before = await page.evaluate(() => window.__focusCount);
   await keys(page, 'D');
   await heard(page, /^Dictation off\.$/);
+  assert.equal(await page.evaluate(() => window.__focusCount), before, 'stopping dictation does not move her again');
+  assert.equal((await focused(page)).testid, 'chat-input');
   assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'dictated words');
   await page.close();
 });
