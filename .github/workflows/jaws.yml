@@ -62,11 +62,14 @@ jobs:
           Rename-Item C:\Claude\electron.exe Claude.exe
           Copy-Item test\jaws\standin C:\Claude\resources\app -Recurse
 
-      # Chrome for Testing: branded Chrome no longer loads an unpacked extension from the command line.
-      - uses: browser-actions/setup-chrome@v1
+      # Playwright's Chromium: branded Chrome no longer loads an unpacked extension from the command line.
+      - name: Chromium
         id: chrome
-        with:
-          chrome-version: stable
+        shell: pwsh
+        run: |
+          npm i playwright@1 --no-save --prefix C:\pw
+          C:\pw\node_modules\.bin\playwright.cmd install chromium
+          "chrome-path=$((Get-ChildItem "$env:LOCALAPPDATA\ms-playwright\chromium-*\chrome-win*\chrome.exe" | Select-Object -First 1).FullName)" >> $env:GITHUB_OUTPUT
 
       - name: What JAWS says, key by key
         shell: pwsh

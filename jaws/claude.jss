@@ -91,7 +91,7 @@ Int Function jdMessageBox ()
 	return True
 EndFunction
 
-; The newest message whose heading is "Claude responded…", read from the virtual cursor.
+; The newest message whose heading is "Claude responded...", read from the virtual cursor.
 Int Function jdGoToLatest ()
 	if IsFormsModeActive () then
 		TurnOffFormsMode ()
@@ -196,25 +196,34 @@ Script jdKeyLatest ()
 	EndIf
 EndScript
 
+; claude.ai's button reads "Dictate" only while dictation is off ("Connecting...", then "Stop dictation", while on).
+Int Function jdDictating ()
+	if jdFind ("Dictate", UIA_ButtonControlTypeId) then
+		return False
+	EndIf
+	return True
+EndFunction
+
 Script jdKeyDictate ()
-	var string said
+	var int was
 	jdCancelWait ()
 	jdMessageBox ()
-	; Pressing the button moves focus onto it; quietly put her back in the message box.
-	SpeechOff ()
-	if jdPress ("Dictate", UIA_ButtonControlTypeId) then
-		said = "Dictating."
-	elIf jdPress ("Stop dictation", UIA_ButtonControlTypeId) then
-		said = "Dictation off."
-	else
-		; The desktop app's own dictation key.
-		TypeKey ("Control+D")
+	was = jdDictating ()
+	; The app's own Ctrl+D keeps her in the message box; pressing the button would move focus onto it.
+	TypeKey ("Control+D")
+	Delay (10)
+	if jdDictating () == was then
+		; Ctrl+D did nothing here: press the button, then go back to the box.
+		if !jdPress ("Stop dictation", UIA_ButtonControlTypeId) && !jdPress ("Dictate", UIA_ButtonControlTypeId) then
+			SayMessage (OT_ERROR, "No dictation here.")
+			return
+		EndIf
+		jdMessageBox ()
 	EndIf
-	Pause ()
-	jdMessageBox ()
-	SpeechOn ()
-	if said then
-		SayMessage (OT_STATUS, said)
+	if was then
+		SayMessage (OT_STATUS, "Dictation off.")
+	else
+		SayMessage (OT_STATUS, "Dictating.")
 	EndIf
 EndScript
 

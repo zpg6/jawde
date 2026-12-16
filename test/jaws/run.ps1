@@ -80,14 +80,18 @@ $claude = Claude '/chat/live'
 foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Heard "live-$k-script" }
 
 # 3. The Chrome extension under real JAWS. Alt+Shift keys pass through JAWS to the page.
-$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', "--load-extension=$PWD", "--disable-extensions-except=$PWD", 'http://127.0.0.1:8123/chat/c1'
-Start-Sleep 10; $cr.Refresh()
-$crWin = Get-Process -Id $cr.Id; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
+# A DevTools port (CI only) lets the test ask the page what JAWDE did after each key.
+$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', "--load-extension=$PWD", "--disable-extensions-except=$PWD", 'http://127.0.0.1:8123/chat/c1'
+Start-Sleep 10
+$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
 Front $crWin
+function Page($what) { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!document.getElementById('jawde-root'), strip: document.getElementById('jawde-strip')?.innerText.replace(/\n/g, ' | '), focus: document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').slice(0, 60) })")" }
+Page
 Heard 'chrome-open' $crWin
-foreach ($k in 'm', 'l', 'h') { Key "%+$k"; Heard "chrome-alt-shift-$k" $crWin; if ($k -eq 'h') { Key '{ESC}' } }
+foreach ($k in 'm', 'l', 'h') { Key "%+$k"; Page; Heard "chrome-alt-shift-$k" $crWin; if ($k -eq 'h') { Key '{ESC}' } }
 Key '%+m'
 Key 'What is a good name for a cat?{ENTER}'
 Key '%+l'
 Start-Sleep 6
+Page
 Heard 'chrome-conversation' $crWin
