@@ -38,6 +38,12 @@ jobs:
       - name: Record SAPI speech from CABLE Output
         shell: pwsh
         run: |
+          # Windows' microphone privacy switch gates every recording device, virtual ones too.
+          $cs = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($k in "HKLM:\$cs", "HKCU:\$cs", "HKCU:\$cs\NonPackaged") {
+            "$k was $((Get-ItemProperty $k -ErrorAction Ignore).Value)"
+            New-Item $k -Force | Out-Null; Set-ItemProperty $k Value Allow
+          }
           ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1 | Select-String '\(audio\)' -Context 0, 1
           $rec = Start-Process ffmpeg -ArgumentList '-hide_banner -loglevel error -y -f dshow -i audio="CABLE Output (VB-Audio Virtual Cable)" -t 12 C:\probe.wav' -PassThru -NoNewWindow
           Start-Sleep 2
