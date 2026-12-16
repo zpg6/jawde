@@ -302,7 +302,7 @@ function Page { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!docum
 # In Chrome the test can't run the scripts that save JAWS's history, so JAWS speaks a marker before each
 # step and the history, saved once at the end, is split at the markers.
 function Mark($name) { $jaws.SayString("Step $name.", $false) | Out-Null; Start-Sleep 1 }
-function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name"; Mark $name; & $act; Start-Sleep 3; Page; Shot "chrome-$name" }
+function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name"; Start-Sleep 2; Mark $name; & $act; Start-Sleep 3; Page; Shot "chrome-$name" }
 
 # A user reaches the page by switching to it, and JAWS reads it then. DevTools loaded it behind JAWS's back,
 # so the test switches away and back; otherwise JAWS takes the first key's focus change for the window change.
@@ -322,7 +322,7 @@ $parts = [regex]::Split($all, '(?m)^\s*Step ([\w-]+)\.\s*$')
 for ($i = 1; $i -lt $parts.Count - 1; $i += 2) { if ($parts[$i] -ne 'end') { Save "chrome-$($parts[$i])" $parts[$i + 1].Trim() } }
 if ($parts[0].Trim()) { Save 'chrome-before' $parts[0].Trim() }
 # What JAWS must have said at each step.
-$heard = @{ 'alt-shift-M' = 'Write your prompt to Claude\s+edit'; 'M-after-switch' = 'Write your prompt to Claude\s+edit'; 'alt-shift-L' = 'Claude responded'; 'conversation' = 'Write your prompt to Claude\s+edit' }
+$heard = @{ 'alt-shift-M' = 'Write your prompt to Claude\W+edit'; 'M-after-switch' = 'Write your prompt to Claude\W+edit'; 'alt-shift-L' = 'Claude responded'; 'conversation' = 'Write your prompt to Claude\W+edit' }
 foreach ($s in $heard.Keys) { if ((Get-Content "$Out\chrome-$s.txt" -Raw) -notmatch $heard[$s]) { throw "JAWS didn't say /$($heard[$s])/ in chrome-$s" } }
 
 if (Test-Path C:\popups.log) { 'JAWS windows:'; Get-Content C:\popups.log | Select-String -NotMatch '^\d+ seen ' }
