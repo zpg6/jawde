@@ -121,10 +121,10 @@ if ($Only -eq 'all') {
 	Stop-Process -Id $claude.Id
 
 	# A message that gets no reply: L lands on her own message and says so.
-	Stop-Process -Id $claude.Id
 	$claude = Claude '/chat/c1?fail'
 	Desk 'no-reply' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Is this working?{ENTER}'; Start-Sleep 2; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 14 }
 	# Stop during a reply that streams slowly.
+	Stop-Process -Id $claude.Id
 	$claude = Claude '/chat/c1?speed=600'
 	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
 	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
