@@ -131,6 +131,8 @@ if ($Only -eq 'all') {
 		if ($k -eq 'Projects') { Stop-Process -Id $claude.Id; $claude = Claude '/chat/c1' }
 	}
 	Desk 'conversation' { $jaws.RunScript('jdKeyMessage') | Out-Null; Start-Sleep 1; Key 'What is a good name for a cat?{ENTER}'; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 6 }
+	# After L she reads the reply in the virtual cursor while focus stays in the box; M must still be heard.
+	Desk 'message-from-reply' { $jaws.RunScript('jdKeyMessage') | Out-Null; Start-Sleep 2 }
 	# 2 and Shift+2: from the latest reply back through every message, then forward again.
 	Desk 'messages' {
 		$jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 2
@@ -155,7 +157,7 @@ if ($Only -eq 'all') {
 	Stop-Process -Id $claude.Id
 
 	# What JAWS must have said at each desktop step.
-	$heard = @{ 'conversation' = 'Claude responded'; 'no-reply' = 'Your last message has no reply'; 'stop-while-replying' = 'stopped'; 'new-chat' = 'Write your prompt to Claude'; 'chats-pick' = 'Claude responded'; 'messages' = 'You said' }
+	$heard = @{ 'conversation' = 'Claude responded'; 'message-from-reply' = 'Write your prompt to Claude\W+edit'; 'no-reply' = 'Your last message has no reply'; 'stop-while-replying' = 'stopped'; 'new-chat' = 'Write your prompt to Claude'; 'chats-pick' = 'Claude responded'; 'messages' = 'You said' }
 	foreach ($s in $heard.Keys) { if ((Get-Content "$Out\desktop-$s.txt" -Raw) -notmatch $heard[$s]) { throw "JAWS didn't say /$($heard[$s])/ in desktop-$s" } }
 	# 2. The same scripts on a frozen copy of real claude.ai markup.
 	$claude = Claude '/chat/live'
