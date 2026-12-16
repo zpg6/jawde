@@ -38,12 +38,10 @@ jobs:
       - name: Record SAPI speech from CABLE Output
         shell: pwsh
         run: |
-          # Windows' microphone privacy switch gates every recording device, virtual ones too.
-          $cs = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
-          foreach ($k in "HKLM:\$cs", "HKCU:\$cs", "HKCU:\$cs\NonPackaged") {
-            "$k was $((Get-ItemProperty $k -ErrorAction Ignore).Value)"
-            New-Item $k -Force | Out-Null; Set-ItemProperty $k Value Allow
-          }
+          # Windows' microphone privacy switch gates every recording device, virtual ones too. The runner's user has
+          # no consent set (HKLM already says Allow), and dshow then fails with "Could not find output pin".
+          $cs = 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($k in $cs, "$cs\NonPackaged") { reg add $k /v Value /d Allow /f | Out-Null }
           ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1 | Select-String '\(audio\)' -Context 0, 1
           $rec = Start-Process ffmpeg -ArgumentList '-hide_banner -loglevel error -y -f dshow -i audio="CABLE Output (VB-Audio Virtual Cable)" -t 12 C:\probe.wav' -PassThru -NoNewWindow
           Start-Sleep 2
@@ -52,6 +50,7 @@ jobs:
           if (!$rec.WaitForExit(30000)) { $rec.Kill(); throw 'ffmpeg did not stop' }
           ffmpeg -hide_banner -i C:\probe.wav -af 'astats=measure_perchannel=none,volumedetect' -f null - 2>&1 | Select-String 'Duration|RMS level|Peak level|mean_volume|max_volume'
           $rms = [double](ffmpeg -hide_banner -i C:\probe.wav -af astats=measure_perchannel=none -f null - 2>&1 | Select-String 'RMS level dB: (\S+)').Matches[0].Groups[1].Value
+          ffmpeg -hide_banner -t 1.5 -i C:\probe.wav -af astats=measure_perchannel=none -f null - 2>&1 | Select-String 'RMS level' | ForEach-Object { "before speaking: $_" }
           if ($rms -lt -50) { throw "RMS $rms dB: silence" }
           "speech recorded: RMS $rms dB"
 
