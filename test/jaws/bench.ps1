@@ -71,7 +71,8 @@ $CAP = 40
 $projects = "/\/projects$/.test(location.pathname) || /^Projects/.test(document.querySelector('#jawde-dialog[open]')?.textContent)"
 # She starts in the message box, just after Claude replied, or reading that reply: there by JAWS's own
 # Escape and Shift+H, so JAWS's cursor and the browser's focus are wherever JAWS leaves them.
-$BOX = "document.querySelector('[data-testid=chat-input]').focus()"
+# The named one: the page keeps a hidden, unnamed copy of the box, also chat-input, ahead of it.
+$BOX = "[...document.querySelectorAll('[data-testid=chat-input]')].find((e) => e.ariaLabel).focus()"
 # Each task: where she starts, what JAWS says on arrival, where focus is on arrival (or for Projects, the page
 # or JAWDE's list being open), what shows the job is done, and the ways there: keys pressed once, a key
 # pressed until arrival (at most $CAP times), then the keys that finish the job.
@@ -87,7 +88,7 @@ $TASKS = @(
 			@{ way = 'Alt+Shift+L'; who = 'JAWDE'; pre = @('jawde:L') }) }
 	@{ task = 'Message box'; from = 'reply'; say = { 'Write your prompt to Claude' }
 		# Focus stays in the box while JAWS reads the reply, so only what JAWS says counts as arriving.
-		done = "document.activeElement?.dataset.testid === 'chat-input'"
+		done = "document.activeElement?.ariaLabel === 'Write your prompt to Claude'"
 		ways = @(
 			@{ way = 'Tab…'; who = 'Typical'; step = '{TAB}' }
 			@{ way = 'Down…, Enter'; who = 'Typical'; step = 'DownArrow'; fin = @('Enter') }
