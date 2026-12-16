@@ -49,13 +49,14 @@ const jaws = (page, cmd) => page.evaluate((c) => __jaws.press(c)?.text ?? null, 
 const key = (page, k) => page.keyboard.press(`Alt+Shift+${k}`);
 const mark = (page) => page.evaluate(() => __jaws.heard.length);
 // What she heard since a mark, as JAWS would say it: focus moves, live regions (JAWDE's or the page's), cursor moves.
-const heard = (page, from = 0) => page.evaluate((n) => __jaws.heard.slice(n).map((h) => ({ kind: h.kind, by: h.by, text: h.text })), from);
-const jawdeSaid = async (page, from = 0) => (await heard(page, from)).filter((h) => h.by === 'jawde').map((h) => h.text);
+const heard = (page, from = 0) => page.evaluate((n) => __jaws.heard.slice(n).map((h) => ({ kind: h.kind, by: h.by, text: h.text, full: h.full })), from);
+// What JAWDE said, in full even where her next key cut it short.
+const jawdeSaid = async (page, from = 0) => (await heard(page, from)).filter((h) => h.by === 'jawde').map((h) => h.full ?? h.text);
 async function hears(page, re, from = 0, ms = 8000) {
   const end = Date.now() + ms;
   for (;;) {
     const all = await heard(page, from);
-    if (all.some((h) => re.test(h.text))) return;
+    if (all.some((h) => re.test(h.full ?? h.text))) return; // what was said, even if her next key cut it short
     if (Date.now() > end) assert.fail(`never heard ${re}; heard: ${JSON.stringify(all.map((h) => h.text))}`);
     await page.waitForTimeout(100);
   }
@@ -274,7 +275,7 @@ test('after a reload she hears the chat, and L and M work from the bare page', a
   await page.waitForSelector('#jawde-root', { state: 'attached' });
   await page.waitForTimeout(1800);
   assert.equal((await where(page)).says, '(page)');
-  assert.deepEqual(await page.evaluate(() => __jaws.heard.filter((h) => h.by === 'jawde').map((h) => h.text)), ['Trip plan, 4 messages.']);
+  assert.deepEqual(await page.evaluate(() => __jaws.heard.filter((h) => h.by === 'jawde').map((h) => h.full ?? h.text)), ['Trip plan, 4 messages.']);
   await key(page, 'L');
   await onHeading(page, '4');
   await key(page, 'M');

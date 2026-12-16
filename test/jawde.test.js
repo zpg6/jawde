@@ -196,13 +196,13 @@ test('in a long chat that only renders nearby messages, Alt+Shift+L scrolls to t
   await page.close();
 });
 
-test('if the list re-renders right after Alt+Shift+L, focus goes back to the same message', async () => {
+test('after Alt+Shift+L, a redraw never makes JAWDE move her again: she may already have moved on', async () => {
   const page = await open('/chat/c1');
   await keys(page, 'L');
+  const before = await page.evaluate(() => window.__focusCount);
   await page.evaluate(() => window.__rerender());
-  await page.waitForTimeout(700);
-  const f = await focused(page);
-  assert.deepEqual([f.tag, f.pos], ['H2', '4']);
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(() => window.__focusCount), before);
   await page.close();
 });
 
@@ -488,6 +488,16 @@ test('the helper strip sits in the header\'s empty stretch, clear of the title a
   await page.waitForTimeout(500);
   assert.deepEqual(await overlaps(), []);
   assert.equal(await page.$eval('#jawde-strip', (e) => e.classList.contains('jawde-below')), true);
+  await page.close();
+});
+
+test('the lists open centered, even under claude.ai\'s style reset', async () => {
+  const page = await open('/chat/c1');
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await keys(page, 'C');
+  await page.waitForSelector('#jawde-dialog a');
+  const { x, y } = await page.$eval('#jawde-dialog', (d) => { const b = d.getBoundingClientRect(); return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }; });
+  assert.ok(Math.abs(x - 650) < 4 && Math.abs(y - 400) < 4, `centered at ${x},${y}`);
   await page.close();
 });
 

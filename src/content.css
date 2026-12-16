@@ -70,7 +70,12 @@ html.dark :is(#jawde-root, #jawde-dialog) { --jawde-a: #c4b5fd; --jawde-bg: #262
   #jawde-strip.jawde-open .jawde-legend { grid-template-columns: 1fr; }
 }
 
+/* claude.ai's reset strips a dialog's own centering, so it is set here. */
 #jawde-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   width: min(640px, 92vw);
   max-height: 80vh;
   padding: 16px 20px;
@@ -83,10 +88,11 @@ html.dark :is(#jawde-root, #jawde-dialog) { --jawde-a: #c4b5fd; --jawde-bg: #262
 #jawde-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 #jawde-dialog h1 { margin: 0 0 8px; font-size: 20px; }
 #jawde-dialog h2 { margin: 14px 0 4px; font-size: 16px; }
-#jawde-dialog ul { margin: 4px 0 12px; padding-left: 20px; }
+#jawde-dialog ul { margin: 4px 0 12px; padding-left: 20px; list-style: disc; }
 #jawde-dialog li { margin: 3px 0; }
-#jawde-dialog a { color: var(--jawde-link); }
-#jawde-dialog .jawde-note { display: inline-block; color: var(--jawde-mut); text-decoration: none; }
+#jawde-dialog a { color: var(--jawde-link); text-decoration: none; }
+#jawde-dialog a .jawde-name { text-decoration: underline; }
+#jawde-dialog .jawde-note { color: var(--jawde-mut); }
 #jawde-dialog input[type="search"] { font: inherit; color: inherit; background: transparent; padding: 3px 6px; margin: 0 0 8px; border: 1px solid var(--jawde-mut); border-radius: 4px; }
 #jawde-dialog button { font: inherit; color: var(--jawde-fg); background: var(--jawde-bg); border: 1px solid var(--jawde-a); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 #jawde-dialog :focus-visible { outline: 3px solid var(--jawde-link); outline-offset: 1px; }

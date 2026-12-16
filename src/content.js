@@ -136,13 +136,6 @@
     u.el.scrollIntoView({ block: 'start' });
     refocus(t);
     said.textContent = 'On the latest reply.'; // for the helper; JAWS reads the heading itself
-    // A virtual list may rebuild the row right after; put her back on the same message.
-    const pos = u.el.getAttribute('aria-posinset');
-    setTimeout(() => {
-      if (document.activeElement !== document.body || !pos) return;
-      const again = units().find((x) => x.el.getAttribute('aria-posinset') === pos);
-      if (again) refocus(target(again, units()));
-    }, 500);
   }
 
   const pageTitle = () => find(SEL.title)?.innerText.split('\n')[0].trim()
@@ -363,8 +356,8 @@
     // If she already started typing a filter, she stays in it.
     if (!filter.value) (ul.querySelector('a') || filter).focus();
   }
-  const link = (path, name, note, land = false) => h('a', { href: path, textContent: name, onclick: (e) => { e.preventDefault(); go(path, land); } },
-    note ? h('span', { className: 'jawde-note', textContent: `, ${note}` }) : '');
+  const link = (path, name, note, land = false) => h('a', { href: path, onclick: (e) => { e.preventDefault(); go(path, land); } },
+    h('span', { className: 'jawde-name', textContent: name }), note ? h('span', { className: 'jawde-note', textContent: `, ${note}` }) : '');
 
   function openHelp() {
     const keys = globalThis.JAWDE_KEYS.map((k) => h('li', { textContent: `Alt Shift ${k.key}: ${k.help}` }));
