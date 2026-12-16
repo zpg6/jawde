@@ -68,8 +68,9 @@ function Ready($p, [scriptblock]$pageOk, $what) {
 	throw "never ready for ${what}: $why"
 }
 $deskOk = { $jaws.RunScript('jdTestReady') | Out-Null; Start-Sleep 1; (Get-Content C:\jaws-ready.txt -Raw -Encoding Unicode).Trim() -eq '1' }
-$READY = "(() => { const box = [...document.querySelectorAll('[data-testid=chat-input]')].find((b) => b.checkVisibility() && !b.closest('[aria-hidden=true], [inert]')); const pop = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].some((d) => d.checkVisibility()); return !!box && !pop && /^\/(new|chat\/)/.test(location.pathname); })()"
-$chromeOk = { (node test/jaws/cdp.mjs $READY) -eq 'true' }
+$READY = "(() => { const box = [...document.querySelectorAll('[data-testid=chat-input]')].find((b) => b.checkVisibility() && !b.closest('[aria-hidden=true], [inert]')); const pop = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].some((d) => d.checkVisibility()); if (!document.hasFocus()) return 'elsewhere'; return !!box && !pop && /^\/(new|chat\/)/.test(location.pathname); })()"
+# Keyboard focus can sit in Chrome's address bar, where her keys never reach the page; F6 moves it in.
+$chromeOk = { $r = node test/jaws/cdp.mjs $READY; if ($r -eq '"elsewhere"') { [System.Windows.Forms.SendKeys]::SendWait('{F6}'); Start-Sleep 1; return $false }; $r -eq 'true' }
 
 function Key($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 3 }
 function Shot($name) {
