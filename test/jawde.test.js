@@ -436,6 +436,16 @@ test('speech held while a claude.ai menu hides JAWDE is spoken when the menu clo
   await page.close();
 });
 
+test('with a claude.ai notice open on load, JAWDE says only how to close it, and greets once it is closed', async () => {
+  const page = await open('/new?promo');
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await heardAll(page), ['Escape closes it.']);
+  await page.keyboard.press('Escape');
+  await heard(page, /^New chat\.$/);
+  assert.deepEqual(await heardAll(page), ['Escape closes it.', 'New chat.']);
+  await page.close();
+});
+
 test('a JAWDE key pressed in a claude.ai popup closes it and then does its job', async () => {
   const page = await open('/new?promo');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'dialog');

@@ -76,6 +76,12 @@ EndFunction
 
 Int Function jdMessageBox ()
 	var object box = jdFind (jdComposer, 0)
+	if !box then
+		; A claude.ai notice can hide the page: Escape closes it, then look again.
+		TypeKey ("Escape")
+		Delay (3)
+		box = jdFind (jdComposer, 0)
+	EndIf
 	if box then
 		box.SetFocus ()
 	elIf MoveToFormField (S_BOTTOM) then

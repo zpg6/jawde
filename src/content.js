@@ -70,6 +70,17 @@
   }
 
   // ---------- the page ----------
+  // The claude.ai popup or menu in her way: the one focus is in, or a visible one hiding the message box.
+  function popup() {
+    const a = document.activeElement;
+    const sel = '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], [role="menu"]';
+    const inOne = a && !ours(a) && a.closest(sel);
+    if (inOne) return inOne;
+    const boxHidden = document.querySelector(SEL.composer[0])?.closest('[aria-hidden="true"], [inert]');
+    return boxHidden ? [...document.querySelectorAll(sel)].find((d) => !ours(d) && shown(d)) || null : null;
+  }
+  // claude.ai is usable: nothing in her way, and on a chat page its message box is there.
+  const usable = () => !popup() && (!!composer() || !/^\/(new|chat\/|project\/)/.test(location.pathname));
   const outermost = (els, sel) => els.filter((el) => !el.parentElement?.closest(sel));
   function units() {
     const arts = [...document.querySelectorAll(SEL.article)];
@@ -227,8 +238,7 @@
     if (dialog.open && k.action !== 'chats' && k.action !== 'projects') closeDialog(false);
     // A claude.ai popup or menu she is in hides the rest of the page, sometimes JAWDE too:
     // close it as Escape would, or else act once it closes, unless she has pressed another key by then.
-    const covered = () => !!root.closest('[aria-hidden="true"], [inert]')
-      || !!document.activeElement?.closest('[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], [role="menu"]:not(#jawde-dialog *)') && !ours(document.activeElement);
+    const covered = () => !!root.closest('[aria-hidden="true"], [inert]') || !!popup();
     if (!covered()) return actions[k.action]();
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
     const stamp = acts;
@@ -411,6 +421,7 @@
   let episode = null; // one reply, from Claude starting to finishing
   let finishing = 0;
   let lastPath = location.pathname;
+  let noticed = null; // the claude.ai notice JAWDE already spoke about
   let pending = 0;
 
   // When claude.ai's own status last changed to each of its messages. Only a change is spoken by JAWS.
@@ -435,6 +446,11 @@
     // A rebuilt page can drop JAWDE's nodes; without them she would hear nothing.
     if (!root.isConnected) document.body.append(root, dialog);
     if (held && !root.closest('[aria-hidden="true"]')) { const t = held; held = null; say(t); }
+    // A claude.ai notice that takes focus (a promotion, a what's-new): JAWS reads it; JAWDE says how out, once.
+    // Never said late: once it has closed, the advice would be wrong.
+    const pop = popup();
+    if (pop && pop !== noticed && !pop.matches('[role="menu"]') && !root.closest('[aria-hidden="true"], [inert]')) say('Escape closes it.');
+    noticed = pop;
     const now = busy();
     if (location.pathname !== lastPath) {
       const from = lastPath;
@@ -514,9 +530,12 @@
   const landOnLoad = sessionStorage.getItem('jawde:land') === loaded;
   sessionStorage.removeItem('jawde:land');
   if (landOnLoad) land();
-  setTimeout(() => {
-    if (landOnLoad) return;
+  // Not while a claude.ai notice is in the way or the page is still coming: wait until she can use it.
+  (async () => {
+    await wait(1500);
+    for (const end = Date.now() + 20000; !usable() && Date.now() < end;) await wait(250);
+    if (landOnLoad || !usable()) return;
     if (episode || dialog.open || location.pathname !== loaded || pressed.textContent) return;
     say(greeted ? place() : 'JAWDE ready. Alt Shift H for help.');
-  }, 1500);
+  })();
 })();

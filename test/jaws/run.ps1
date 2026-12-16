@@ -1,6 +1,7 @@
 # Drives real JAWS on a Windows runner and records what it says, step by step.
 # JAWS demo mode has no speech server, so a test-only script writes JAWS's own Speech History to a file.
-# The history is one for all apps, so the stand-in Claude.exe also saves what JAWS said in Chrome.
+# Every step waits until JAWS's pop-ups are closed, the right window is in front, and the page has a
+# usable message box with nothing over it; a step that never gets there fails the run.
 param([string]$JawsDir, [string]$Chrome, [string]$Only = 'all', [string]$Out = "$PWD\jaws-speech")
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -28,57 +29,84 @@ Script jdTestKeys ()
 	EndFor
 	jdTestWrite ("C:\\jaws-keys.txt", all)
 EndScript
+
+; Ready: the message box is reachable (UIA leaves out what a pop-up hides) and Claude isn't replying.
+Script jdTestReady ()
+	var string r = "0"
+	if jdFind (jdComposer, 0) && !jdBusy () then
+		r = "1"
+	EndIf
+	jdTestWrite ("C:\\jaws-ready.txt", r)
+EndScript
 '@
 & "$JawsDir\scompile.exe" "$settings\claude.jss"
 
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace W -Name U -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+'@
 $jaws = New-Object -ComObject FreedomSci.JawsApi
 Start-Process node -ArgumentList 'test/jaws/server.mjs' -WindowStyle Hidden
 
-function Front($p) { [W.U]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep 2 }
+# JAWS's own windows that can take focus mid-run: the account prompt, the demo-mode notice, the wizard.
+$POPUPS = 'Account Sign In', 'JAWS Activation', 'JAWS Startup Wizard', 'Startup Wizard'
+function Close-Popups { foreach ($t in $POPUPS) { $h = [W.U]::FindWindow($null, $t); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; "closed JAWS window: $t"; Start-Sleep 1 } } }
+function Ready($p, [scriptblock]$pageOk, $what) {
+	$why = ''
+	foreach ($i in 1..40) {
+		Close-Popups
+		$p.Refresh()
+		[W.U]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+		Start-Sleep 1
+		if ([W.U]::GetForegroundWindow() -ne $p.MainWindowHandle) { $why = 'another window is in front'; continue }
+		if (-not (& $pageOk)) { $why = 'no usable message box yet'; Start-Sleep 1; continue }
+		return
+	}
+	throw "never ready for ${what}: $why"
+}
+$deskOk = { $jaws.RunScript('jdTestReady') | Out-Null; Start-Sleep 1; (Get-Content C:\jaws-ready.txt -Raw -Encoding Unicode).Trim() -eq '1' }
+$READY = "(() => { const box = [...document.querySelectorAll('[data-testid=chat-input]')].find((b) => b.checkVisibility() && !b.closest('[aria-hidden=true], [inert]')); const pop = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].some((d) => d.checkVisibility()); return !!box && !pop && /^\/(new|chat\/)/.test(location.pathname); })()"
+$chromeOk = { (node test/jaws/cdp.mjs $READY) -eq 'true' }
+
+function Key($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 3 }
+function Shot($name) {
+	$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+	$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+	[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+	$bmp.Save("$Out\$name.png")
+}
+function Dump { $jaws.RunScript('jdTestDump') | Out-Null; Start-Sleep 1; if (Test-Path C:\jaws-history.txt) { Get-Content C:\jaws-history.txt -Raw -Encoding Unicode } else { '' } }
+function Save($name, $text) { Set-Content "$Out\$name.txt" $text; "=== $name`n$text" }
 function Claude($path) {
 	$env:STANDIN_URL = "http://127.0.0.1:8123$path"
 	$p = Start-Process 'C:\Claude\Claude.exe' -PassThru
-	Start-Sleep 8; $p.Refresh(); Front $p; $p
+	Start-Sleep 6
+	Ready $p $deskOk "Claude.exe $path"
+	Dump | Out-Null # start each pass from an empty history
+	$p
 }
-function Key($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 3 }
-function Heard($name, $app) {
-	Start-Sleep 3
-	if ($app) { Front $script:claude }
-	$jaws.RunScript('jdTestDump') | Out-Null
-	Start-Sleep 1
-	$text = if (Test-Path C:\jaws-history.txt) { Get-Content C:\jaws-history.txt -Raw -Encoding Unicode } else { '(no history file)' }
-	Set-Content "$Out\$name.txt" $text
-	"=== $name`n$text"
-	if ($app) { Front $app }
-}
+# One desktop step: ready, run, then what JAWS said.
+function Desk($name, [scriptblock]$act) { Ready $script:claude $deskOk $name; & $act; Start-Sleep 3; Save "desktop-$name" (Dump) }
 
 # 1. The Claude desktop scripts, on the stand-in page.
 if ($Only -eq 'all') {
-$claude = Claude '/chat/c1'
-$jaws.RunScript('jdTestKeys') | Out-Null; Start-Sleep 1
-"=== key bindings`n$(Get-Content C:\jaws-keys.txt -Raw -Encoding Unicode)"
-$jaws.RunScript('jdTestDump') | Out-Null
-$keys = [ordered]@{ Help = 'h'; Message = 'm'; Latest = 'l'; Dictate = 'd'; Stop = 'x'; Chats = 'c'; Projects = 'p' }
-foreach ($k in $keys.Keys) {
-	"jdKey$k ran: $($jaws.RunScript("jdKey$k"))"
-	Heard "desktop-$k-script"
-	if ($k -in 'Help', 'Chats', 'Projects') { Key '{ESC}' }
-	Key "%+$($keys[$k])"
-	Heard "desktop-$k-keystroke"
-	if ($k -in 'Help', 'Chats', 'Projects') { Key '{ESC}' }
-}
-$jaws.RunScript('jdKeyMessage') | Out-Null
-Key 'What is a good name for a cat?{ENTER}'
-$jaws.RunScript('jdKeyLatest') | Out-Null
-Start-Sleep 6
-Heard 'desktop-conversation'
-Stop-Process -Id $claude.Id
+	$claude = Claude '/chat/c1'
+	$jaws.RunScript('jdTestKeys') | Out-Null; Start-Sleep 1
+	"=== key bindings`n$(Get-Content C:\jaws-keys.txt -Raw -Encoding Unicode)"
+	foreach ($k in 'Help', 'Message', 'Latest', 'Dictate', 'Stop', 'Chats', 'Projects') {
+		Desk $k { "jdKey$k ran: $($jaws.RunScript("jdKey$k"))" }
+		if ($k -in 'Help', 'Chats', 'Projects') { Key '{ESC}' }
+		if ($k -eq 'Projects') { Stop-Process -Id $claude.Id; $claude = Claude '/chat/c1' }
+	}
+	Desk 'conversation' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'What is a good name for a cat?{ENTER}'; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 6 }
+	Stop-Process -Id $claude.Id
 
-# 2. The same scripts on a frozen copy of real claude.ai markup.
-$claude = Claude '/chat/live'
-foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Heard "live-$k-script" }
+	# 2. The same scripts on a frozen copy of real claude.ai markup.
+	$claude = Claude '/chat/live'
+	foreach ($k in 'Latest', 'Message') { Desk "live-$k" { $jaws.RunScript("jdKey$k") | Out-Null } }
 } else { $claude = Claude '/chat/live' }
 
 # 3. The Chrome extension's code under real JAWS. Alt+Shift keys pass through JAWS to the page.
@@ -87,24 +115,19 @@ foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Hea
 $cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', 'about:blank'
 Start-Sleep 6
 node test/jaws/cdp.mjs open http://127.0.0.1:8123/chat/c1
-Start-Sleep 5
+Start-Sleep 4
 $crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
-Front $crWin
-function Page($what) { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!document.getElementById('jawde-root'), strip: document.getElementById('jawde-strip')?.innerText.replace(/\n/g, ' | '), focus: document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').slice(0, 60) })")" }
-function Shot($name) {
-	Add-Type -AssemblyName System.Drawing
-	$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-	$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-	[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-	$bmp.Save("$Out\$name.png")
-}
-Page
-Shot 'chrome-open'
-Heard 'chrome-open' $crWin
-foreach ($k in 'm', 'l', 'h') { Key "%+$k"; Page; Shot "chrome-alt-shift-$k"; Heard "chrome-alt-shift-$k" $crWin; if ($k -eq 'h') { Key '{ESC}' } }
-Key '%+m'
-Key 'What is a good name for a cat?{ENTER}'
-Key '%+l'
-Start-Sleep 6
-Page
-Heard 'chrome-conversation' $crWin
+function Page { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!document.getElementById('jawde-root'), strip: document.getElementById('jawde-strip')?.innerText.replace(/\n/g, ' | '), focus: document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').slice(0, 60) })")" }
+# In Chrome the test can't run the scripts that save JAWS's history, so JAWS speaks a marker before each
+# step and the history, saved once at the end, is split at the markers.
+function Mark($name) { $jaws.SayString("Step $name.", $false) | Out-Null; Start-Sleep 1 }
+function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name"; Mark $name; & $act; Start-Sleep 3; Page; Shot "chrome-$name" }
+
+Step 'open' { }
+foreach ($k in 'm', 'l', 'h') { Step "alt-shift-$k" { Key "%+$k" }; if ($k -eq 'h') { Key '{ESC}' } }
+Step 'conversation' { Key '%+m'; Key 'What is a good name for a cat?{ENTER}'; Key '%+l'; Start-Sleep 6 }
+Mark 'end'
+Ready $claude $deskOk 'saving the history'
+$all = Dump
+$parts = [regex]::Split($all, '(?m)^\s*Step ([\w-]+)\.\s*$')
+for ($i = 1; $i -lt $parts.Count - 1; $i += 2) { if ($parts[$i] -ne 'end') { Save "chrome-$($parts[$i])" $parts[$i + 1].Trim() } }
