@@ -1,6 +1,6 @@
 # JAWDE
 
-I wanted to teach my neighbor to use Claude. She is blind and uses JAWS, and claude.ai turned out to be hard to use with it: getting to Claude's latest reply alone took her many steps. JAWS (Job Access With Speech) reads the screen aloud and lets you run the computer from the keyboard. It has been around since 1989 and is the most used screen reader.<sup>1</sup>
+I wanted to teach my neighbor to use Claude. She's blind and uses JAWS. We gave up on the desktop app, which was even harder, but in the browser even a ten-message chat took her a minute to reach Claude's latest reply: she'd cycle through the page with H or Down Arrow as it scrolled up and down, losing track of which message was newest, and the message box, dictation (no Ctrl+D as in the desktop app) and her projects were just as hard to reach. JAWS (Job Access With Speech) reads the screen aloud and lets you run the computer from the keyboard. It has been around since 1989 and is the most used screen reader.<sup>1</sup>
 
 JAWDE (JAWS + Claude) is a Chrome extension that gives claude.ai eight keys: write, dictate, go to Claude's reply, stop, new chat, older chats, projects and help. Otherwise it stays quiet: it never moves you unless you press one of its keys, and it doesn't talk over claude.ai's own announcements. It runs only on claude.ai, asks for no permissions and sends nothing anywhere.
 

@@ -4,12 +4,12 @@ JAWDE isn't in the Chrome Web Store yet, so Chrome loads it from a folder. It ta
 
 ## With JAWS, by keyboard (Windows)
 
-1. **Download.** In Chrome, Ctrl+L, type `github.com/zpg6/jawde/releases/latest/download/jawde.zip`, Enter. It saves to Downloads.
-2. **Unzip.** Windows+E, Alt+D, type `Downloads`, Enter. Press J to reach `jawde.zip`, then the Applications key, **Extract All**, Enter. Keep the Downloads\jawde folder it makes.
+1. **Download.** In Chrome, Ctrl+L, type `github.com/zpg6/jawde/releases/latest/download/jawde.zip`, Enter. It saves to Downloads, often without JAWS saying so; Ctrl+J lists your downloads and Ctrl+W closes that list. Delete any older `jawde.zip` first, or the new one is saved as `jawde (1).zip`.
+2. **Unzip.** Windows+E, Alt+D, type `%USERPROFILE%\Downloads`, Enter. Press J until JAWS says "jawde, Compressed (zipped) Folder". Press the Applications key (or Shift+F10), arrow to **Extract All**, Enter, and Enter again to extract into Downloads\jawde. A window opens on the new folder; Alt+F4 closes it. Keep this folder: Chrome runs JAWDE from it.
 3. **Extensions page.** In Chrome, Ctrl+L, type `chrome://extensions`, Enter.
-4. **Developer mode.** Tab to "Developer mode, toggle button", Space. Only needed once.
-5. **Load it.** Tab to "Load unpacked, button", Enter. In the folder dialog, Alt+D, type `%USERPROFILE%\Downloads\jawde`, Enter, then Tab to **Select Folder**, Enter.
-6. **Check.** Open claude.ai. JAWS says "JAWDE ready. Alt Shift H for help." (only the first time).
+4. **Developer mode.** Tab until JAWS says "Developer mode". If it is off, press Space. Leave it on: turning it off turns JAWDE off too.
+5. **Load it.** Tab to "Load unpacked, button", Enter. In the folder dialog, Alt+D, type `%USERPROFILE%\Downloads`, Enter. Press J until JAWS says "jawde" (the folder, not the zip), then Tab to "Select Folder, button", Enter.
+6. **Check.** Open claude.ai and sign in, or press F5 if it was already open. The first time, JAWS says "JAWDE ready. Alt Shift H for help."
 
 ## Sighted helper
 
