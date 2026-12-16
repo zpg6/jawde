@@ -111,7 +111,7 @@ if ($Only -eq 'all') {
 		if ($k -in 'Help', 'Chats', 'Projects') { Key '{ESC}' }
 		if ($k -eq 'Projects') { Stop-Process -Id $claude.Id; $claude = Claude '/chat/c1' }
 	}
-	Desk 'conversation' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'What is a good name for a cat?{ENTER}'; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 6 }
+	Desk 'conversation' { $jaws.RunScript('jdKeyMessage') | Out-Null; Start-Sleep 1; Key 'What is a good name for a cat?{ENTER}'; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 6 }
 	# 2 and Shift+2: from the latest reply back through every message, then forward again.
 	Desk 'messages' {
 		$jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 2
@@ -122,17 +122,18 @@ if ($Only -eq 'all') {
 
 	# A message that gets no reply: L lands on her own message and says so.
 	$claude = Claude '/chat/c1?fail'
-	Desk 'no-reply' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Is this working?{ENTER}'; Start-Sleep 2; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 14 }
+	Desk 'no-reply' { $jaws.RunScript('jdKeyMessage') | Out-Null; Start-Sleep 1; Key 'Is this working?{ENTER}'; Start-Sleep 2; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 14 }
 	# Stop during a reply that streams slowly.
 	Stop-Process -Id $claude.Id
 	$claude = Claude '/chat/c1?speed=600'
-	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
+	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Start-Sleep 1; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
 	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
 	# From the new chat, pick the first chat in JAWS's list and land on its latest reply.
 	# JAWS's list dialog holds the script call until it closes, so Enter comes from another process.
 	Desk 'chats-pick' {
-		Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 4; Add-Type -AssemblyName System.Windows.Forms; Add-Type -Namespace W -Name U -MemberDefinition ''[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);''; $h = [W.U]::FindWindow($null, ''JAWS Activation''); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2 }; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")'
-		$jaws.RunScript('jdKeyChats') | Out-Null; Start-Sleep 8
+		$pick = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\pick.ps1", 'Chats'
+		$jaws.RunScript('jdKeyChats') | Out-Null
+		$pick.WaitForExit(40000) | Out-Null; "picked: $($pick.ExitCode -eq 0)"; Start-Sleep 6
 	}
 	Stop-Process -Id $claude.Id
 
