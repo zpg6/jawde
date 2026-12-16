@@ -188,7 +188,7 @@ test('Alt+Shift+X, then Alt+Shift+L, lands on what Claude had written so far', a
   await page.waitForTimeout(1000);
   const m = await mark(page);
   await key(page, 'X');
-  await hears(page, /^(Stopped\.|Claude’s response was interrupted\.)$/, m);
+  await hears(page, /^(Stopped\.|You stopped Claude’s response)$/, m);
   await key(page, 'L');
   await onHeading(page, '6');
   assert.match((await where(page)).says, /^Claude responded: Sure\./);
@@ -241,7 +241,7 @@ test('Alt+Shift+X with a list open stops Claude, closes the list and puts her ba
   await key(page, 'C');
   await page.waitForSelector('#jawde-dialog[open] a');
   await key(page, 'X');
-  await hears(page, /^(Stopped\.|Claude’s response was interrupted\.)$/);
+  await hears(page, /^(Stopped\.|You stopped Claude’s response)$/);
   assert.equal(await page.$('#jawde-dialog[open]'), null);
   const f = await where(page);
   assert.deepEqual([f.box, f.mode], [true, 'forms'], `after stopping she is on ${f.says}`);

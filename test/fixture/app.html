@@ -198,7 +198,7 @@
     if (!quiet) status.textContent = 'Claude is responding';
     const stop = el('<button type="button" aria-label="Stop response">Stop</button>');
     send.replaceWith(stop);
-    stop.onclick = () => finish('Claude’s response was interrupted.');
+    stop.onclick = () => finish('You stopped Claude’s response');
     if (startsChat && flag('latenav')) setTimeout(go, 300);
     let i = 0;
     streaming.timer = setInterval(() => {

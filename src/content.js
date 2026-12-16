@@ -27,7 +27,8 @@
   // claude.ai's own spoken status. While it talks, JAWDE stays quiet.
   const NATIVE = {
     responding: /claude is responding|claude is thinking|still working on it|still creating a response|checking for a response/i,
-    finished: /claude finished|stopped with an error|was interrupted|couldn.t finish/i,
+    // Its wording changes between builds ("You stopped Claude's response", "…was interrupted."), so match the gist.
+    finished: /claude finished|stopped|interrupted|couldn.t finish|with an error/i,
   };
 
   const KEYS = new Map(globalThis.JAWDE_KEYS.map((k) => [k.code, k]));
