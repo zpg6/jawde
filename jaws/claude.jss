@@ -141,12 +141,15 @@ EndFunction
 
 ; Chats or projects: the links the page has for them, in a JAWS list.
 Void Function jdList ()
-	var string all, string names, string idx, string item, int i, int pick
+	var string all, string names, string idx, string item, int i, int at, int pick
 	all = GetListOfTagsWithAttribute ("A", "href", True, jdD, GetFocus (), True)
 	for i = 1 to StringSegmentCount (all, jdD)
+		; Each item is the link's address, a colon, then its text; she hears only the text.
 		item = StringSegment (all, jdD, i)
-		if StringContains (item, gjdPath) then
-			names = names + jdD + item
+		at = StringContains (item, gjdPath)
+		if at then
+			item = stringChopLeft (item, at)
+			names = names + jdD + stringChopLeft (item, StringContains (item, ":"))
 			idx = idx + jdD + IntToString (i)
 		EndIf
 	EndFor
@@ -194,15 +197,24 @@ Script jdKeyLatest ()
 EndScript
 
 Script jdKeyDictate ()
+	var string said
 	jdCancelWait ()
 	jdMessageBox ()
+	; Pressing the button moves focus onto it; quietly put her back in the message box.
+	SpeechOff ()
 	if jdPress ("Dictate", UIA_ButtonControlTypeId) then
-		SayMessage (OT_STATUS, "Dictating.")
+		said = "Dictating."
 	elIf jdPress ("Stop dictation", UIA_ButtonControlTypeId) then
-		SayMessage (OT_STATUS, "Dictation off.")
+		said = "Dictation off."
 	else
 		; The desktop app's own dictation key.
 		TypeKey ("Control+D")
+	EndIf
+	Pause ()
+	jdMessageBox ()
+	SpeechOn ()
+	if said then
+		SayMessage (OT_STATUS, said)
 	EndIf
 EndScript
 

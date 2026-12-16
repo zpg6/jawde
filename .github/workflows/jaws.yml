@@ -62,9 +62,15 @@ jobs:
           Rename-Item C:\Claude\electron.exe Claude.exe
           Copy-Item test\jaws\standin C:\Claude\resources\app -Recurse
 
+      # Chrome for Testing: branded Chrome no longer loads an unpacked extension from the command line.
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+
       - name: What JAWS says, key by key
         shell: pwsh
-        run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR
+        run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR -Chrome '${{ steps.chrome.outputs.chrome-path }}'
 
       - name: Screenshot
         if: always()
