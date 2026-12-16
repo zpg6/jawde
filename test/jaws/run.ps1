@@ -167,8 +167,8 @@ if ($Only -eq 'demo') {
 	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
 	Get-Content C:\jaws-rate.txt -Encoding Unicode
 	Stop-Process -Id $claude.Id
-	"udp 4010/16401 before recording: $(Get-NetUDPEndpoint -LocalPort 4010, 16401 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) pid $($_.OwningProcess) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" })"
-	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw', 16401 -RedirectStandardError C:\demo\scream.err
+	"udp 4010 before recording: $(Get-NetUDPEndpoint -LocalPort 4010 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) pid $($_.OwningProcess) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" })"
+	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw' -RedirectStandardError C:\demo\scream.err
 	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
 	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }

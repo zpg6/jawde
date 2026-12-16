@@ -30,18 +30,18 @@ jobs:
         shell: pwsh
         run: |
           Start-Service audio*
-          # Scream sends what plays to 127.0.0.1:16401, where the demo records JAWS's voice. Not its default
-          # 4010: something on the runner takes that port before the recording starts.
+          # Scream sends what plays to 127.0.0.1:4010, where the demo records JAWS's voice. Scream 4.0, not 3.6:
+          # 3.6's own socket sits on the port it sends to, so nothing on the same machine can receive it.
           New-Item HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options -Force | Out-Null
           Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastIPv4 '127.0.0.1'
-          New-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastPort -Value 16401 -PropertyType DWord -Force | Out-Null
-          Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/3.6/Scream3.6.zip -OutFile C:\Scream.zip
+          New-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastPort -Value 4010 -PropertyType DWord -Force | Out-Null
+          Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip -OutFile C:\Scream.zip
           Expand-Archive C:\Scream.zip C:\Scream
-          $cert = (Get-AuthenticodeSignature C:\Scream\Install\driver\Scream.sys).SignerCertificate
+          $cert = (Get-AuthenticodeSignature C:\Scream\Install\driver\x64\Scream.sys).SignerCertificate
           $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
           $store.Open('ReadWrite'); $store.Add($cert); $store.Close()
-          cd C:\Scream\Install\driver
-          C:\Scream\Install\helpers\devcon install Scream.inf *Scream
+          cd C:\Scream\Install\driver\x64
+          C:\Scream\Install\helpers\devcon-x64 install Scream.inf *Scream
 
       - name: Install JAWS with its Remote Command Server
         shell: pwsh
