@@ -3,7 +3,10 @@
 # JAWS users do, the way an expert does, and with JAWDE, in Chrome and then in the desktop app.
 # JAWS's speech is saved after every key, so each walk stops where she would: when JAWS says the place, or
 # the page shows she is there. Writes bench.json and bench.md.
-$shared = (Get-ChildItem "$env:ProgramData\Freedom Scientific\JAWS\*\Settings\enu" -Directory | Select-Object -Last 1).FullName
+# JAWS's own shared scripts: wherever this JAWS keeps default.jkm.
+$jkm = Get-ChildItem "$env:ProgramData\Freedom Scientific", $JawsDir -Recurse -Filter default.jkm -ErrorAction Ignore | ForEach-Object FullName
+'=== default.jkm'; $jkm
+$shared = Split-Path ($jkm | Where-Object { $_ -match '\\enu\\' } | Select-Object -First 1)
 # JAWS ignores keys a program types, so its own keys run as the scripts default.jkm binds them to.
 $S = @{}; $section = ''
 foreach ($l in Get-Content "$shared\default.jkm") {
