@@ -37,13 +37,35 @@ jobs:
           Get-ChildItem $dir -Filter RemoteCommandServer.dll | Select-Object -ExpandProperty FullName
 
       - name: Start JAWS and wait for its command server
+        id: rcs
+        continue-on-error: true
         shell: pwsh
         run: |
-          Start-Process "$env:JAWS_DIR\jfw.exe" -ArgumentList '/startrcs'
-          foreach ($i in 1..40) { if ((Test-NetConnection localhost -Port 9002 -WarningAction SilentlyContinue).TcpTestSucceeded) { "up after $($i*3) s"; exit 0 }; Start-Sleep 3 }
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+          # JAWS 2027 opens an "Account Sign In" window on first start; it may be optional for 30 days.
+          function Close-SignIn { $h = [W.U]::FindWindow($null, 'Account Sign In'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'closed the sign-in window' } }
+          function Listening { Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name -match '^(jfw|fs)' } }
+          foreach ($try in 1..2) {
+            Start-Process "$env:JAWS_DIR\jfw.exe" -ArgumentList '/startrcs'
+            foreach ($i in 1..30) {
+              Close-SignIn
+              $l = Listening
+              if ($l | Where-Object LocalPort -eq 9002) { "up after $($i*3) s (try $try)"; exit 0 }
+              Start-Sleep 3
+            }
+            'JAWS processes:'; Get-Process | Where-Object { $_.Name -match '^(jfw|fs|jhook)' } | Format-Table Name, Id -AutoSize | Out-String
+            'JAWS listening on:'; Listening | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String
+            Get-Process jfw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+          }
           'command server never came up'; exit 1
 
+      # The installer, as Lauri would run it; it compiles with JAWS's own compiler.
+      - name: Install and compile the Claude desktop scripts
+        shell: cmd
+        run: echo.| jaws\install.cmd
+
       - name: Listen to JAWS
+        if: steps.rcs.outcome == 'success'
         shell: pwsh
         run: node tools/at-driver-listen.mjs 60 | Tee-Object speech.txt
 

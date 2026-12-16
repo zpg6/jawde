@@ -1,0 +1,242 @@
+; JAWDE for the Claude desktop app: the same eight Alt+Shift keys as the Chrome extension.
+; JAWS loads this only while Claude.exe is in front. Claude itself is not changed.
+; Names start with jd so they never collide with JAWS's own scripts or other script sets.
+Include "HJConst.jsh"
+Include "UIA.jsh"
+
+Const
+	jdComposer = "Write your prompt to Claude",
+	jdReplyHead = "Claude responded",
+	jdD = "\7",
+	jdHelpText = "JAWDE keys, all Alt Shift plus a letter.\nM: message box. Type or dictate, then Enter sends.\nL: Claude's latest reply. While Claude is replying it says Waiting, and takes you there when the reply is done.\nD: start or stop dictation, in the message box.\nX: stop Claude.\nN: new chat.\nC: chats in the sidebar. Enter opens one at its latest reply.\nP: projects.\nH: these keys.\nEscape closes this."
+
+Globals
+	object gjdUIA,
+	int gjdWaitID,
+	int gjdTicks,
+	int gjdIdle,
+	string gjdPath,
+	string gjdTitle,
+	int gjdRetried
+
+Void Function AutoStartEvent ()
+	gjdUIA = CreateObjectEx ("FreedomSci.UIA", False, "UIAScriptAPI.x.manifest")
+	AutoStartEvent ()
+EndFunction
+
+Void Function AutoFinishEvent ()
+	jdCancelWait ()
+	AutoFinishEvent ()
+EndFunction
+
+Void Function jdCancelWait ()
+	if gjdWaitID then
+		UnScheduleFunction (gjdWaitID)
+	EndIf
+	gjdWaitID = 0
+EndFunction
+
+; The page element with this name, and of this control type unless ctl is 0.
+Object Function jdFind (string name, int ctl)
+	var object win, object cond, object none
+	if !gjdUIA then
+		return none
+	EndIf
+	win = gjdUIA.GetElementFromHandle (GetAppMainWindow (GetFocus ()))
+	if !win then
+		return none
+	EndIf
+	cond = gjdUIA.CreateStringPropertyCondition (UIA_NamePropertyId, name)
+	if ctl then
+		cond = gjdUIA.CreateAndCondition (cond, gjdUIA.CreateIntPropertyCondition (UIA_ControlTypePropertyId, ctl))
+	EndIf
+	return win.FindFirst (TreeScope_Descendants, cond)
+EndFunction
+
+Int Function jdPress (string name, int ctl)
+	var object el = jdFind (name, ctl), object inv
+	if !el then
+		return False
+	EndIf
+	inv = el.GetInvokePattern ()
+	if inv then
+		inv.Invoke ()
+	else
+		el.GetLegacyIAccessiblePattern ().DoDefaultAction ()
+	EndIf
+	return True
+EndFunction
+
+Int Function jdBusy ()
+	if jdFind ("Stop response", UIA_ButtonControlTypeId) then
+		return True
+	EndIf
+	return False
+EndFunction
+
+Int Function jdMessageBox ()
+	var object box = jdFind (jdComposer, 0)
+	if box then
+		box.SetFocus ()
+	elIf MoveToFormField (S_BOTTOM) then
+		; No UIA: the message box is the page's last edit field.
+		RoutePCToVirtual ()
+	else
+		return False
+	EndIf
+	Pause ()
+	if !IsFormsModeActive () then
+		TurnOnFormsMode ()
+	EndIf
+	return True
+EndFunction
+
+; The newest message whose heading is "Claude responded…", read from the virtual cursor.
+Int Function jdGoToLatest ()
+	if IsFormsModeActive () then
+		TurnOffFormsMode ()
+	EndIf
+	if !MoveToHeading (S_BOTTOM, 0) then
+		return False
+	EndIf
+	while !StringStartsWith (GetCurrentHeading (), jdReplyHead)
+		if !MoveToHeading (S_PRIOR, 0) then
+			return False
+		EndIf
+	EndWhile
+	SayLine ()
+	return True
+EndFunction
+
+; While Claude replies: every half second, until the Stop button has been gone for a second.
+Void Function jdPoll ()
+	gjdWaitID = 0
+	gjdTicks = gjdTicks + 1
+	if jdBusy () then
+		gjdIdle = 0
+	else
+		gjdIdle = gjdIdle + 1
+	EndIf
+	if gjdIdle >= 2 then
+		if !jdGoToLatest () then
+			SayMessage (OT_ERROR, "No reply yet.")
+		EndIf
+		return
+	EndIf
+	if gjdTicks % 60 == 0 then
+		SayMessage (OT_STATUS, "Still working.")
+	EndIf
+	gjdWaitID = ScheduleFunction ("jdPoll", 5)
+EndFunction
+
+; After a chat opens from the list: land on its latest reply once it has loaded.
+Void Function jdLand ()
+	gjdWaitID = 0
+	gjdTicks = gjdTicks + 1
+	if jdGoToLatest () || gjdTicks > 8 then
+		return
+	EndIf
+	gjdWaitID = ScheduleFunction ("jdLand", 5)
+EndFunction
+
+; Chats or projects: the links the page has for them, in a JAWS list.
+Void Function jdList ()
+	var string all, string names, string idx, string item, int i, int pick
+	all = GetListOfTagsWithAttribute ("A", "href", True, jdD, GetFocus (), True)
+	for i = 1 to StringSegmentCount (all, jdD)
+		item = StringSegment (all, jdD, i)
+		if StringContains (item, gjdPath) then
+			names = names + jdD + item
+			idx = idx + jdD + IntToString (i)
+		EndIf
+	EndFor
+	if names == "" then
+		; None on this page: open claude.ai's own page for them and look again.
+		if gjdRetried || !jdPress (gjdTitle, UIA_HyperlinkControlTypeId) then
+			SayMessage (OT_ERROR, "No " + gjdTitle + " found.")
+			return
+		EndIf
+		gjdRetried = True
+		ScheduleFunction ("jdList", 15)
+		return
+	EndIf
+	pick = DlgSelectItemInList (stringChopLeft (names, 1), gjdTitle, False, 1)
+	if !pick then
+		return
+	EndIf
+	Pause ()
+	if MoveToTagWithAttributeByIndex (StringToInt (StringSegment (stringChopLeft (idx, 1), jdD, pick)), "A", "href", True) then
+		EnterKey ()
+		if gjdPath == "/chat/" then
+			gjdTicks = 0
+			gjdWaitID = ScheduleFunction ("jdLand", 10)
+		EndIf
+	EndIf
+EndFunction
+
+Script jdKeyMessage ()
+	jdCancelWait ()
+	if !jdMessageBox () then
+		SayMessage (OT_ERROR, "No message box.")
+	EndIf
+EndScript
+
+Script jdKeyLatest ()
+	jdCancelWait ()
+	if jdBusy () then
+		SayMessage (OT_STATUS, "Waiting.")
+		gjdTicks = 0
+		gjdIdle = 0
+		gjdWaitID = ScheduleFunction ("jdPoll", 5)
+	elIf !jdGoToLatest () then
+		SayMessage (OT_ERROR, "No reply yet.")
+	EndIf
+EndScript
+
+Script jdKeyDictate ()
+	jdCancelWait ()
+	jdMessageBox ()
+	if jdPress ("Dictate", UIA_ButtonControlTypeId) then
+		SayMessage (OT_STATUS, "Dictating.")
+	elIf jdPress ("Stop dictation", UIA_ButtonControlTypeId) then
+		SayMessage (OT_STATUS, "Dictation off.")
+	else
+		; The desktop app's own dictation key.
+		TypeKey ("Control+D")
+	EndIf
+EndScript
+
+Script jdKeyStop ()
+	jdCancelWait ()
+	; claude.ai announces the stop itself.
+	if !jdPress ("Stop response", UIA_ButtonControlTypeId) then
+		SayMessage (OT_ERROR, "Not replying.")
+	EndIf
+EndScript
+
+Script jdKeyNewChat ()
+	jdCancelWait ()
+	if !jdPress ("New chat", UIA_HyperlinkControlTypeId) then
+		SayMessage (OT_ERROR, "No New chat link.")
+	EndIf
+EndScript
+
+Script jdKeyChats ()
+	jdCancelWait ()
+	gjdPath = "/chat/"
+	gjdTitle = "Chats"
+	gjdRetried = False
+	jdList ()
+EndScript
+
+Script jdKeyProjects ()
+	jdCancelWait ()
+	gjdPath = "/project/"
+	gjdTitle = "Projects"
+	gjdRetried = False
+	jdList ()
+EndScript
+
+Script jdKeyHelp ()
+	SayMessage (OT_USER_BUFFER, jdHelpText)
+EndScript
