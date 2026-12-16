@@ -28,7 +28,8 @@
      livedictation (dictated words land in the box while dictation is still on),
      statusdelay=<ms> (claude.ai sets its end-of-reply status 300, 400 or 2000 ms late; default 400),
      error (the reply ends in an error), nomic (no microphone permission yet), dictoff (dictation unavailable),
-     enterline (her setting: Enter adds a new line, Ctrl+Enter sends). -->
+     enterline (her setting: Enter adds a new line, Ctrl+Enter sends),
+     promo (an announcement dialog open on load, holding focus, the page behind it hidden; Escape closes it). -->
 <nav aria-label="Sidebar">
   <a href="/new" data-testid="new-chat-trigger">New chat</a>
   <a href="/projects">Projects</a>
@@ -219,6 +220,18 @@
       setTimeout(() => { if (!quiet) status.textContent = said; }, +(q.get('statusdelay') ?? 400));
       document.querySelector('[aria-label="Stop response"]').replaceWith(send);
     }
+  }
+
+  // claude.ai's announcement popups (Radix dialog): focus in the dialog, the page behind hidden.
+  if (flag('promo')) {
+    const pop = el('<div role="dialog" tabindex="-1" aria-labelledby="promo-t"><h2 id="promo-t">Try something new</h2><p>A new feature.</p><button type="button">Got it</button></div>');
+    const behind = [...document.body.children].filter((x) => x.tagName !== 'SCRIPT');
+    behind.forEach((x) => x.setAttribute('aria-hidden', 'true'));
+    const close = () => { pop.remove(); behind.forEach((x) => x.removeAttribute('aria-hidden')); input.focus(); };
+    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    pop.querySelector('button').onclick = close;
+    document.body.append(pop);
+    pop.focus();
   }
 
   // claude.ai's menus (Radix): the rest of the page gets aria-hidden, focus is trapped, Escape closes.

@@ -150,7 +150,7 @@ test('Alt+Shift+L lands on the latest reply\'s own heading, and again on a secon
 test('headings inside replies drop below level 2; claude.ai\'s own headings stay level 2', async () => {
   const page = await open('/chat/c1');
   const levels = await page.$$eval('.font-claude-response :is(h1,h2)', (hs) => hs.map((x) => `${x.tagName}:${x.getAttribute('aria-level')}`));
-  assert.deepEqual(levels, ['H1:3', 'H2:4']);
+  assert.deepEqual(levels, ['H1:3', 'H2:3'], 'each reply\'s top headings are level 3');
   assert.deepEqual(await page.$$eval('[role="article"] > h2', (hs) => hs.map((x) => x.getAttribute('aria-level'))), [null, null, null, null]);
   await page.close();
 });
@@ -160,7 +160,7 @@ test('where claude.ai makes reply headings h3, they still read as level 2 and Al
   await page.waitForTimeout(400);
   assert.deepEqual(await page.$$eval('[role="article"] > :is(h2,h3)', (hs) => hs.map((x) => `${x.tagName}:${x.getAttribute('aria-level')}`)),
     ['H2:null', 'H3:2', 'H2:null', 'H3:2']);
-  assert.deepEqual(await page.$$eval('.standard-markdown :is(h1,h2)', (hs) => hs.map((x) => x.getAttribute('aria-level'))), ['3', '4']);
+  assert.deepEqual(await page.$$eval('.standard-markdown :is(h1,h2)', (hs) => hs.map((x) => x.getAttribute('aria-level'))), ['3', '3']);
   await keys(page, 'L');
   const f = await focused(page);
   assert.deepEqual([f.tag, f.pos, f.label], ['H3', '4', 'Claude responded']);
@@ -431,6 +431,17 @@ test('speech held while a claude.ai menu hides JAWDE is spoken when the menu clo
   await neverHeard(page, /Not replying/);
   await page.evaluate(() => document.getElementById('jawde-root').removeAttribute('aria-hidden'));
   await heard(page, /^Not replying\.$/);
+  await page.close();
+});
+
+test('a JAWDE key pressed in a claude.ai popup closes it and then does its job', async () => {
+  const page = await open('/new?promo');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'dialog');
+  await keys(page, 'M');
+  await page.waitForFunction(() => document.activeElement.dataset.testid === 'chat-input');
+  assert.equal(await page.$('[role="dialog"]:not(#jawde-dialog)'), null);
+  await page.waitForTimeout(300);
+  await neverHeard(page, /No message box/);
   await page.close();
 });
 

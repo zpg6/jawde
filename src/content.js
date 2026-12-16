@@ -26,7 +26,7 @@
   };
   // claude.ai's own spoken status. While it talks, JAWDE stays quiet.
   const NATIVE = {
-    responding: /claude is responding|still working on it|still creating a response|checking for a response/i,
+    responding: /claude is responding|claude is thinking|still working on it|still creating a response|checking for a response/i,
     finished: /claude finished|stopped with an error|was interrupted|couldn.t finish/i,
   };
 
@@ -231,9 +231,10 @@
     // Any other key is a new errand; only Alt+Shift+L keeps her waiting for the reply.
     if (k.action !== 'latest') armed = false;
     if (dialog.open && k.action !== 'chats' && k.action !== 'projects') closeDialog(false);
-    // A claude.ai menu hides the rest of the page, JAWDE included: close it as Escape would,
-    // or else act once it closes, unless she has pressed another key by then.
-    const covered = () => !!root.closest('[aria-hidden="true"], [inert]');
+    // A claude.ai popup or menu she is in hides the rest of the page, sometimes JAWDE too:
+    // close it as Escape would, or else act once it closes, unless she has pressed another key by then.
+    const covered = () => !!root.closest('[aria-hidden="true"], [inert]')
+      || !!document.activeElement?.closest('[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], [role="menu"]:not(#jawde-dialog *)') && !ours(document.activeElement);
     if (!covered()) return actions[k.action]();
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
     const stamp = acts;
@@ -437,9 +438,15 @@
       const t = target(u, all);
       if (t !== u.el && (t.getAttribute('aria-level') || t.tagName[1] || '2') !== '2') t.setAttribute('aria-level', '2');
     }
-    for (const x of document.querySelectorAll(`:is(${SEL.replyText}) :is(h1, h2, h3, h4, h5, h6)`)) {
-      const lvl = String(Math.min(6, +x.tagName[1] + 2));
-      if (x.getAttribute('aria-level') !== lvl) x.setAttribute('aria-level', lvl);
+    // A reply's top headings become level 3, whatever level claude.ai drew them at.
+    for (const box of document.querySelectorAll(SEL.replyText)) {
+      if (box.parentElement?.closest(SEL.replyText)) continue;
+      const hs = [...box.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+      const top = Math.min(...hs.map((x) => +x.tagName[1]));
+      for (const x of hs) {
+        const lvl = String(Math.min(6, 3 + +x.tagName[1] - top));
+        if (x.getAttribute('aria-level') !== lvl) x.setAttribute('aria-level', lvl);
+      }
     }
     // Claude started again before the last reply was wrapped up: this is a new reply.
     if (now && episode && finishing) { clearTimeout(finishing); finishing = 0; episode.started = episode.nudged = Date.now(); }
