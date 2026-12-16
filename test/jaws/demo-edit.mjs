@@ -16,17 +16,24 @@ const { width: SW, height: SH } = probe(`${src}/screen.mkv`);
 // marks.txt: "<seconds> <label>" lines, then "video start (epoch ms): <n>".
 const lines = readFileSync(`${src}/marks.txt`, 'utf8').trim().split(/\r?\n/);
 const vidStart = +lines.find((l) => l.startsWith('video start')).split(':')[1];
-const marks = lines.filter((l) => /^\d/.test(l)).map((l) => { const i = l.indexOf(' '); return { t: +l.slice(0, i), label: l.slice(i + 1) }; });
+// Where the picture and JAWS's voice begin on the wall clock (takes since 28; older ones say neither). Times
+// below are seconds into screen.mkv, which starts with the earlier of the two.
+const first = (k) => +(lines.find((l) => l.startsWith(`${k} first`))?.split(':')[1] ?? vidStart);
+const S0 = Math.min(first('video'), first('audio'));
+const marks = lines.filter((l) => /^\d/.test(l)).map((l) => { const i = l.indexOf(' '); return { t: +l.slice(0, i) + (vidStart - S0) / 1000, label: l.slice(i + 1) }; });
 const at = (label) => marks.find((m) => m.label === label)?.t;
-const track = existsSync(`${src}/track.jsonl`) ? readFileSync(`${src}/track.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((s) => ({ ...s, t: (s.t - vidStart) / 1000 })) : [];
+const track = existsSync(`${src}/track.jsonl`) ? readFileSync(`${src}/track.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((s) => ({ ...s, t: (s.t - S0) / 1000 })) : [];
 const A = 'aformat=sample_rates=48000:channel_layouts=stereo';
+// JAWS's voice on screen.mkv's clock: jaws.wav starts at the voice's own first moment.
+const VOICE = `${out}/voice.wav`;
+ff('-i', `${src}/jaws.wav`, '-af', `adelay=${first('audio') - S0}:all=1`, VOICE);
 
 // JAWS narrates the video at the end of the take: each card and key between "narrate: <id>" and "narrated".
 const clips = {};
 for (const [i, m] of marks.entries()) {
   if (!m.label.startsWith('narrate: ')) continue;
   const f = `${out}/parts/say${i}.wav`, trim = 'silenceremove=start_periods=1:start_threshold=-50dB';
-  ff('-ss', String(m.t), '-to', String(marks.slice(i).find((e) => e.label === 'narrated').t), '-i', `${src}/jaws.wav`, '-af', `${trim},areverse,${trim},areverse,${A}`, f);
+  ff('-ss', String(m.t), '-to', String(marks.slice(i).find((e) => e.label === 'narrated').t), '-i', VOICE, '-af', `${trim},areverse,${trim},areverse,${A}`, f);
   const d = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]);
   if (d > 0) clips[m.label.slice(9)] = { f, d };
 }
@@ -179,7 +186,7 @@ async function zoomed(t0, t1) {
   holds.forEach((o, j) => (fc += `;[${2 + overlays.length + j}:a]${A},apad,atrim=end=${o.h / FPS}[c${j}]`));
   fc += `;${cuts.map((_, j) => `[y${j}]${j < holds.length ? `[c${j}]` : ''}`).join('')}concat=n=${cuts.length + holds.length}:v=0:a=1[a]`;
   const f = `${out}/parts/${String(n++).padStart(2, '0')}.mp4`;
-  ff('-ss', String(t0), '-to', String(t1), '-i', `${src}/screen.mkv`, '-ss', String(t0), '-to', String(t1), '-i', `${src}/jaws.wav`, ...inputs, ...holds.flatMap((o) => ['-i', o.f]),
+  ff('-ss', String(t0), '-to', String(t1), '-i', `${src}/screen.mkv`, '-ss', String(t0), '-to', String(t1), '-i', VOICE, ...inputs, ...holds.flatMap((o) => ['-i', o.f]),
     '-filter_complex', fc, '-map', `[v${overlays.length}]`, '-map', '[a]', '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', f);
   add(f);
 }

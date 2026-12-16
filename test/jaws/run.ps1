@@ -172,7 +172,7 @@ if ($Only -eq 'demo') {
 	"chrome maximized: $([W.U]::IsZoomed($crWin.MainWindowHandle))"
 	# Where the action is, five times a second, for the auto-zoom.
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9222'
-	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -f dshow -rtbufsize 256M -audio_buffer_size 50 -i audio="CABLE Output (VB-Audio Virtual Cable)" -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a pcm_s16le C:\demo\screen.mkv')
+	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -use_wallclock_as_timestamps 1 -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -use_wallclock_as_timestamps 1 -f dshow -rtbufsize 256M -audio_buffer_size 50 -i audio="CABLE Output (VB-Audio Virtual Cable)" -copyts -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a pcm_s16le C:\demo\screen.mkv')
 	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
 	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 	$vid = [Diagnostics.Process]::Start($psi)
@@ -254,7 +254,7 @@ if ($Only -eq 'demo') {
 	foreach ($n in $narration.PSObject.Properties) {
 		Mark "narrate: $($n.Name)"
 		$jaws.SayString($n.Value, $false) | Out-Null
-		Start-Sleep -Milliseconds (1200 + 75 * $n.Value.Length); Mark 'narrated'
+		Start-Sleep -Milliseconds (1500 + 115 * $n.Value.Length); Mark 'narrated'
 	}
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
 	Copy-Item C:\popups.log C:\demo\popups.log -ErrorAction SilentlyContinue
@@ -264,6 +264,11 @@ if ($Only -eq 'demo') {
 	ffmpeg -y -v error -i C:\demo\screen.mkv -c:v copy -c:a aac -b:a 128k C:\demo\jawde-demo-raw.mp4
 	ffmpeg -hide_banner -i C:\demo\jaws.wav -af astats=measure_perchannel=none -f null - 2>&1 | Select-String 'RMS level dB|Peak level dB' | ForEach-Object { "JAWS's voice: $_" }
 	"video start (epoch ms): $vidStart" | Add-Content C:\demo\marks.txt
+	# Both streams carry wall-clock times: where each begins is how the edit lines up picture, voice and marks.
+	foreach ($s in @{ v = 'video'; a = 'audio' }.GetEnumerator()) {
+		$t = (ffprobe -v error -select_streams "$($s.Key):0" -show_entries packet=pts_time -read_intervals '%+#1' -of csv=p=0 C:\demo\screen.mkv) -split ',' | Select-Object -First 1
+		"$($s.Value) first (epoch ms): $([math]::Round([double]$t * 1000))" | Add-Content C:\demo\marks.txt
+	}
 	Get-Content C:\demo\marks.txt
 	# Into the workspace: the artifact upload can't mix drives (the workspace is on D:).
 	Copy-Item C:\demo "$PWD\demo" -Recurse -Force
