@@ -63,7 +63,7 @@ To update, replace the folder's contents with a new download, then press the rel
 
 One content script, [src/content.js](src/content.js), runs on claude.ai. Every claude.ai element it relies on is listed in the `SEL` table at the top, so when claude.ai changes its page, the fix usually goes there. [tools/live-check.js](tools/live-check.js), pasted into the DevTools console on a claude.ai chat, shows which of those elements it finds.
 
-- **Messages.** claude.ai puts each message in a `role="feed"` list of `role="article"` rows, each with a hidden h2. JAWDE uses those headings and adds none of its own. If a message has no heading, Alt+Shift+L lands on the message itself.
+- **Messages.** claude.ai puts each message in a `role="feed"` list of `role="article"` rows, each with a hidden heading. claude.ai makes it level 2 or 3 depending on the page; JAWDE sets them all to level 2 and adds no headings of its own. If a message has no heading, Alt+Shift+L lands on the message itself.
 - **Long chats.** claude.ai keeps only the messages near the screen on the page. Alt+Shift+L scrolls to the end, waits for the last message to appear, and then focuses it. If claude.ai redraws that message right afterwards, JAWDE puts focus back on it.
 - **Replying and done.** Claude is replying while a message has `data-is-streaming="true"` or a Stop button is showing. When claude.ai's own status says "Claude is responding", JAWDE says nothing. When there's no such status, JAWDE says "Replying." and "Reply ready."
 - **Speech.** JAWDE speaks through one polite live region that is on the page from the start. JAWS only speaks regions that were there before they changed. While a list is open, JAWDE speaks through the list's own status line. If a claude.ai menu hides the rest of the page, JAWDE waits and speaks when the menu closes.
@@ -77,10 +77,10 @@ npx playwright install chromium
 npm test
 ```
 
-The 36 tests load the real extension into Chromium and run it on a stand-in claude.ai, [test/fixture/app.html](test/fixture/app.html). The stand-in follows claude.ai's December 2026 markup:
+The 38 tests load the real extension into Chromium and run it on a stand-in claude.ai, [test/fixture/app.html](test/fixture/app.html). The stand-in follows claude.ai's December 2026 markup:
 
 - a virtual `role="feed"` that only renders nearby messages
-- hidden headings, with variants where they're missing or appear late
+- hidden headings at level 2 or 3, with variants where they're missing, hidden or appear late
 - claude.ai's own status region, with a variant without it
 - the tiptap message box, plus the hidden copy claude.ai keeps
 - the `chat-input-send`, Dictate and "Stop response" buttons

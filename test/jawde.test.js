@@ -155,6 +155,27 @@ test('headings inside replies drop below level 2; claude.ai\'s own headings stay
   await page.close();
 });
 
+test('where claude.ai makes reply headings h3, they still read as level 2 and Alt+Shift+L lands on one', async () => {
+  const page = await open('/chat/c1?h3');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.$$eval('[role="article"] > :is(h2,h3)', (hs) => hs.map((x) => `${x.tagName}:${x.getAttribute('aria-level')}`)),
+    ['H2:null', 'H3:2', 'H2:null', 'H3:2']);
+  assert.deepEqual(await page.$$eval('.standard-markdown :is(h1,h2)', (hs) => hs.map((x) => x.getAttribute('aria-level'))), ['3', '4']);
+  await keys(page, 'L');
+  const f = await focused(page);
+  assert.deepEqual([f.tag, f.pos, f.label], ['H3', '4', 'Claude responded']);
+  await page.close();
+});
+
+test('a reply heading claude.ai hides from JAWS is never the landing spot', async () => {
+  const page = await open('/chat/c1?h3');
+  await page.$eval('[aria-posinset="4"] h3', (h) => h.setAttribute('aria-hidden', 'true'));
+  await keys(page, 'L');
+  const f = await focused(page);
+  assert.deepEqual([f.role, f.pos], ['article', '4']);
+  await page.close();
+});
+
 test('with no hidden headings, Alt+Shift+L lands on the message itself', async () => {
   const page = await open('/chat/c1?bare');
   await keys(page, 'L');

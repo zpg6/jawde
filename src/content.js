@@ -11,14 +11,16 @@
     article: '[role="feed"] [role="article"]',
     user: '[data-testid="user-message"]',
     reply: '[data-testid="assistant-message"], div[data-is-streaming]',
-    replyText: '[data-reply-words="true"], .font-claude-response, .font-claude-message',
+    replyText: '.standard-markdown, .progressive-markdown, .font-claude-response, .font-claude-response-body',
     streaming: '[data-is-streaming="true"], [role="article"][aria-label="Currently streaming message"]',
     // Lists are tried in order, so the first entry wins over an edit box earlier in the page.
     composer: ['[data-testid="chat-input"]', 'div.ProseMirror[contenteditable="true"]', '[contenteditable="true"][aria-label*="prompt" i]', 'main textarea'],
-    stop: ['[data-testid="stop-button"]', 'button[aria-label="Stop response" i]', 'button[aria-label="Stop" i]'],
+    stop: ['button[aria-label="Stop response" i]', 'button[aria-label="Stop" i]'],
     dictate: ['button[aria-label="Dictate" i]', 'button[aria-label*="dictat" i]'],
     title: '[data-testid="page-header"]',
-    heading: 'h2, [role="heading"]',
+    // A message's hidden heading is h2 or h3 depending on where the chat sits; JAWDE reads them all as level 2.
+    heading: 'h2, h3, [role="heading"]',
+    named: /^(you said|claude responded)/i,
   };
   // claude.ai's own spoken status. While it talks, JAWDE stays quiet.
   const NATIVE = { responding: /claude is responding/i, finished: /claude finished/i };
@@ -77,7 +79,8 @@
   function target(u, all) {
     for (let a = u.el; a && a !== document.body; a = a.parentElement) {
       if (a !== u.el && all.some((o) => o.el !== u.el && a.contains(o.el))) break;
-      const hd = [...a.querySelectorAll(SEL.heading)].find((x) => !ours(x) && !x.closest(SEL.replyText));
+      const hds = [...a.querySelectorAll(SEL.heading)].filter((x) => !ours(x) && !x.closest(`${SEL.replyText}, [aria-hidden="true"]`));
+      const hd = hds.find((x) => SEL.named.test(x.textContent.trim())) || hds[0];
       if (hd) return hd;
     }
     return u.el;
@@ -388,6 +391,12 @@
         else { const stamp = acts; setTimeout(() => stamp === acts && say(place()), 1200); }
         landing = null;
       }
+    }
+    // Messages are level 2, so 2 and Shift+2 step through the chat; headings inside a reply sit below them.
+    const all = units();
+    for (const u of all) {
+      const t = target(u, all);
+      if (t !== u.el && (t.getAttribute('aria-level') || t.tagName[1] || '2') !== '2') t.setAttribute('aria-level', '2');
     }
     for (const x of document.querySelectorAll(`:is(${SEL.replyText}) :is(h1, h2, h3, h4, h5, h6)`)) {
       const lvl = String(Math.min(6, +x.tagName[1] + 2));

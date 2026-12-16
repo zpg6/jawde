@@ -22,7 +22,7 @@
      Query flags: bare (no hidden h2s), late (h2s arrive late), nostatus, nodictation,
      latenav (URL changes after Claude starts), earlynav (URL changes well before Claude starts),
      stalestatus (claude.ai's status stuck on old text), editbox (an edit box above the composer),
-     virtual (long chat, only nearby rows mounted),
+     virtual (long chat, only nearby rows mounted), h3 (reply headings are h3, hidden while streaming, as on claude.ai now),
      speed=<ms per streamed chunk>. -->
 <nav aria-label="Sidebar">
   <a href="/new" data-testid="new-chat-trigger">New chat</a>
@@ -73,14 +73,15 @@
 
   function rowHtml(t, i) {
     const n = i + 1, of = turns.length;
-    const h2 = flag('bare') || (flag('late') && t.fresh) ? '' :
-      `<h2 class="sr-only">${t.user ? 'You said: ' + t.text.slice(0, 40) : 'Claude responded: ' + t.text.replace(/<[^>]+>/g, ' ').trim().slice(0, 30)}</h2>`;
     const live = streaming && streaming.i === i;
+    const hx = flag('h3') && !t.user ? 'h3' : 'h2';
+    const h2 = flag('bare') || (flag('late') && t.fresh) ? '' :
+      `<${hx} class="sr-only"${live && flag('h3') ? ' aria-hidden="true"' : ''}>${t.user ? 'You said: ' + t.text.slice(0, 40) : 'Claude responded: ' + t.text.replace(/<[^>]+>/g, ' ').trim().slice(0, 30)}</${hx}>`;
     const body = t.user
       ? `<div data-testid="user-message"><p>${t.text}</p></div>`
       : `<div data-testid="assistant-message" data-is-streaming="${live}">
            <button type="button">Thought process</button><div class="hidden"><p>secret thinking</p></div>
-           <div class="flex flex-col" data-reply-words="true"><div class="font-claude-response">${t.text}</div></div>
+           <div class="flex flex-col"><div class="${flag('h3') ? 'standard-markdown' : 'font-claude-response'}">${t.text}</div></div>
            <button class="sr-only">Show message actions</button></div>`;
     return `<div data-testid="transcript-row" data-index="${i}" style="${flag('virtual') ? `position:absolute;top:${i * ROW}px;height:${ROW}px;left:0;right:0` : ''}">
       <div role="article" tabindex="0" aria-posinset="${n}" aria-setsize="${of}" aria-label="${live ? 'Currently streaming message' : `Message ${n} of ${of}`}">${h2}${body}</div></div>`;
