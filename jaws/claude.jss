@@ -210,7 +210,8 @@ Void Function jdOpen (string idx, int pick)
 	if IsFormsModeActive () then
 		TurnOffFormsMode ()
 	EndIf
-	if MoveToTagWithAttributeByIndex (StringToInt (StringSegment (idx, jdD, pick)), "A", "href", True) then
+	; The list counts links from 1, MoveToTagWithAttributeByIndex from 0.
+	if MoveToTagWithAttributeByIndex (StringToInt (StringSegment (idx, jdD, pick)) - 1, "A", "href", True) then
 		EnterKey ()
 		if gjdPath == "/chat/" then
 			gjdTicks = 0
