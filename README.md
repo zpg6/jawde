@@ -1,8 +1,10 @@
 # JAWDE
 
-I wanted to teach my neighbor to use Claude. She's blind and uses JAWS. We gave up on the desktop app, which was even harder, but in the browser even a ten-message chat took her a minute to reach Claude's latest reply: she'd cycle through the page with H or Down Arrow as it scrolled up and down, losing track of which message was newest, and the message box, dictation (no Ctrl+D as in the desktop app) and her projects were just as hard to reach. JAWS (Job Access With Speech) reads the screen aloud and lets you run the computer from the keyboard. It has been around since 1989 and is the most used screen reader.<sup>1</sup>
+I wanted to teach my neighbor to use Claude. She's blind and uses JAWS. The desktop app was even harder for her, so we switched to the browser. Even there, in a ten-message chat, it took her about a minute to find Claude's latest reply. She'd press H or the down arrow, the page would scroll up and down, and she'd lose track of which message was the newest. Getting to the message box, dictation and her projects was hard too, and Ctrl+D for dictation only works in the desktop app.
 
-JAWDE (JAWS + Claude) is a Chrome extension that gives claude.ai eight keys: write, dictate, go to Claude's reply, stop, new chat, older chats, projects and help. Otherwise it stays quiet: it never moves you unless you press one of its keys, and it doesn't talk over claude.ai's own announcements. It runs only on claude.ai, asks for no permissions and sends nothing anywhere.
+JAWS reads the screen aloud and lets you use the computer from the keyboard. It's been around since 1989, and more people use it than any other screen reader.<sup>1</sup>
+
+JAWDE (JAWS + Claude) is a Chrome extension that adds eight keys to claude.ai, for writing, dictating, jumping to Claude's reply, stopping, starting a new chat, opening older chats and projects, and help. It never moves you unless you press one of its keys, and it doesn't talk over claude.ai. It only runs on claude.ai and doesn't send anything anywhere.
 
 ![Demo on claude.ai: Alt+Shift+M to the message box, Enter, Alt+Shift+L says "Waiting." and lands on Claude's reply, Say All reads it, Alt+Shift+C opens an older chat at its latest reply, Alt+Shift+H lists the keys. Captions show each key and what JAWS says.](docs/demo.gif)
 
