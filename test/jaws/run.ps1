@@ -182,7 +182,7 @@ if ($Only -eq 'demo') {
 	"chrome maximized: $([W.U]::IsZoomed($crWin.MainWindowHandle))"
 	# Where the action is, five times a second, for the auto-zoom.
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9222'
-	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -thread_queue_size 1024 -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -thread_queue_size 1024 -f dshow -audio_buffer_size 50 -i audio="CABLE Output (VB-Audio Virtual Cable)" -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a pcm_s16le C:\demo\screen.mkv')
+	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -f dshow -rtbufsize 256M -audio_buffer_size 50 -i audio="CABLE Output (VB-Audio Virtual Cable)" -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a pcm_s16le C:\demo\screen.mkv')
 	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
 	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 	$vid = [Diagnostics.Process]::Start($psi)
