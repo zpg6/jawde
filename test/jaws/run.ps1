@@ -158,7 +158,8 @@ if ($Only -eq 'demo') {
 	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
 	Get-Content C:\jaws-rate.txt -Encoding Unicode
 	Stop-Process -Id $claude.Id
-	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw', (Get-Content C:\scream-port.txt) -RedirectStandardError C:\demo\scream.err
+	"udp 4010/16401 before recording: $(Get-NetUDPEndpoint -LocalPort 4010, 16401 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) pid $($_.OwningProcess) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" })"
+	$aud = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/scream-rec.mjs', 'C:\demo\jaws.raw', 16401 -RedirectStandardError C:\demo\scream.err
 	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
 	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
@@ -286,14 +287,23 @@ function Page { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!docum
 function Mark($name) { $jaws.SayString("Step $name.", $false) | Out-Null; Start-Sleep 1 }
 function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name"; Mark $name; & $act; Start-Sleep 3; Page; Shot "chrome-$name" }
 
-Step 'open' { }
+# A user reaches the page by switching to it, and JAWS reads it then. DevTools loaded it behind JAWS's back,
+# so the test switches away and back; otherwise JAWS takes the first key's focus change for the window change.
+function Switch { [W.U]::SetForegroundWindow([W.U]::FindWindow('Shell_TrayWnd', $null)) | Out-Null; Start-Sleep 2; [W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null; Start-Sleep 3 }
+Step 'open' { Switch }
 # Windows' Alt+Shift (its keyboard-language switch) swallows program-typed Alt+Shift keys, so they go to
 # the page as trusted key events over DevTools; JAWS has no Alt+Shift keys of its own to miss.
 function PageKey($k) { node test/jaws/cdp.mjs keys $k; Start-Sleep 3 }
 foreach ($k in 'M', 'L', 'H') { Step "alt-shift-$k" { PageKey $k }; if ($k -eq 'H') { node test/jaws/cdp.mjs keys Escape; Start-Sleep 1 } }
+# Her case: Alt+Shift+M right after coming back to Chrome.
+Step 'M-after-switch' { Switch; PageKey 'M' }
 Step 'conversation' { PageKey 'M'; node test/jaws/cdp.mjs type 'What is a good name for a cat?'; Start-Sleep 1; PageKey 'L'; Start-Sleep 6 }
 Mark 'end'
 Ready $claude $deskOk 'saving the history'
 $all = Dump
 $parts = [regex]::Split($all, '(?m)^\s*Step ([\w-]+)\.\s*$')
 for ($i = 1; $i -lt $parts.Count - 1; $i += 2) { if ($parts[$i] -ne 'end') { Save "chrome-$($parts[$i])" $parts[$i + 1].Trim() } }
+if ($parts[0].Trim()) { Save 'chrome-before' $parts[0].Trim() }
+# What JAWS must have said at each step.
+$heard = @{ 'alt-shift-M' = 'Write your prompt to Claude\s+edit'; 'M-after-switch' = 'Write your prompt to Claude\s+edit'; 'alt-shift-L' = 'Claude responded'; 'conversation' = 'Write your prompt to Claude\s+edit' }
+foreach ($s in $heard.Keys) { if ((Get-Content "$Out\chrome-$s.txt" -Raw) -notmatch $heard[$s]) { throw "JAWS didn't say /$($heard[$s])/ in chrome-$s" } }
