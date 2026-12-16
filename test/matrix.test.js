@@ -219,7 +219,7 @@ test('reading the reply with arrows and Say All, then Alt+Shift+M puts her back 
   await key(page, 'L');
   assert.equal(await jaws(page, 'down'), 'Thought process, button');
   const all = await page.evaluate(() => __jaws.press('insert+down').text);
-  assert.match(all, /Cheaper plan: take the bus\. \/ Sunday, heading level 4 \/ Free museums\./);
+  assert.match(all, /Cheaper plan: take the bus\. \/ Sunday, heading level 3 \/ Free museums\./);
   assert.doesNotMatch(all, /secret thinking/);
   assert.equal(await jaws(page, '2'), null, 'no later message');
   assert.equal(await jaws(page, 'shift+2'), 'Claude responded, heading level 2');
