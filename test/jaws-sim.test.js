@@ -234,7 +234,7 @@ test('Insert+F6 lists the whole page with a modal open; O moves by article', asy
   await page.keyboard.press('Alt+Shift+H');
   await page.waitForSelector('#jawde-dialog[open]');
   const list = await page.evaluate(() => __jaws.press('insert+f6'));
-  assert.ok(list.includes('Recents : 2') && list.includes('Reading with JAWS : 2'), JSON.stringify(list));
+  assert.ok(list.includes('Recents : 2') && list.some((x) => /^Claude responded/.test(x)), JSON.stringify(list));
   assert.ok(!(await page.evaluate(() => __jaws.buffer().some((x) => x.name === 'Recents'))), 'the virtual cursor stays inside the dialog');
   await page.keyboard.press('Escape');
   await page.evaluate(() => __jaws.press('ctrl+home'));

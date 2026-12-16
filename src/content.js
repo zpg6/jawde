@@ -363,7 +363,8 @@
     const keys = globalThis.JAWDE_KEYS.map((k) => h('li', { textContent: `Alt Shift ${k.key}: ${k.help}` }));
     keys[0].tabIndex = -1;
     openDialog('JAWDE keys', h('ul', {}, ...keys),
-      h('h2', { textContent: 'Reading with JAWS' }),
+      // A label, not a heading: JAWS reads a dialog's first heading as it opens, and this one would come out of context.
+      h('p', {}, h('b', { textContent: 'Reading with JAWS' })),
       h('ul', {},
         h('li', { textContent: 'After Alt Shift L, Down Arrow reads the reply line by line. Say All reads it all: Insert+Down Arrow, or Caps Lock+A on a laptop.' }),
         h('li', { textContent: 'Every message starts with a level 2 heading. 2 moves to the next message, Shift+2 to the one before. Insert+F6 lists them.' }),
