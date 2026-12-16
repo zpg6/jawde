@@ -7,7 +7,8 @@ const apps = [...new Set(runs.map((r) => r.app))];
 const cell = (r) => !r ? ' | ' : r.error ? 'error | ' : r.capped ? `> ${r.keys} | > ${r.words}` : r.ok ? `${r.keys} | ${r.words}` : `${r.keys}, not done | ${r.words}`;
 const tasks = [...new Set(runs.map((r) => r.task))], who = ['Typical', 'Expert', 'JAWDE'];
 runs.sort((a, b) => tasks.indexOf(a.task) - tasks.indexOf(b.task) || a.messages - b.messages || who.indexOf(a.who) - who.indexOf(b.who));
-const rows = Map.groupBy(runs, (r) => [r.task, r.messages, r.who, r.way].join(' | '));
+const rows = new Map();
+for (const r of runs) { const k = [r.task, r.messages, r.who, r.way].join(' | '); rows.set(k, [...rows.get(k) || [], r]); }
 console.log([
   `| Task | Messages | Who | Way | ${apps.map((a) => `${a} keys | ${a} words`).join(' | ')} |`,
   `|${' --- |'.repeat(4 + 2 * apps.length)}`,

@@ -15,6 +15,11 @@ jobs:
   speech:
     runs-on: windows-2025
     timeout-minutes: 50
+    # The bench runs Chrome and the desktop app on two runners: one JAWS demo session won't hold both.
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.only == 'bench' && '["Chrome", "Desktop"]' || '[""]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +100,8 @@ jobs:
 
       - name: What JAWS says, key by key
         shell: pwsh
+        env:
+          BENCH_APP: ${{ matrix.app }}
         run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR -Chrome '${{ steps.chrome.outputs.chrome-path }}' -Only '${{ inputs.only }}'
 
       - name: Screenshot
@@ -110,9 +117,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: jaws
+          name: jaws${{ matrix.app && format('-{0}', matrix.app) || '' }}
           path: |
             screen.png
             jaws-speech/
             demo/
           if-no-files-found: ignore
+
+  # Both apps' bench results in one table.
+  bench:
+    if: always() && inputs.only == 'bench'
+    needs: speech
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jaws-*
+      - run: |
+          jq -s add jaws-*/jaws-speech/bench.json > bench.json
+          node test/jaws/bench-table.mjs bench.json | tee bench.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: |
+            bench.json
+            bench.md

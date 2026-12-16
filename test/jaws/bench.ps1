@@ -21,7 +21,8 @@ $KEYS = 'H', 'Shift+H', 'E', 'B', 'DownArrow', 'Control+Home', 'Enter', 'JAWSKey
 function Said {
 	Set-Clipboard -Value ' '
 	$jaws.RunScript('CopySpeechHistoryToClipboard') | Out-Null; $jaws.RunFunction('ClearSpeechHistory') | Out-Null
-	Start-Sleep -Milliseconds 200; ("$(Get-Clipboard -Raw)" -replace '(?im)^.*copied to (the )?clipboard.*$', '').Trim()
+	# JAWS marks up roles and states with control characters; she hears words.
+	Start-Sleep -Milliseconds 200; ("$(Get-Clipboard -Raw)" -replace '(?im)^.*copied to (the )?clipboard.*$', '' -replace '[\x1d\x1e\s]+', ' ').Trim()
 }
 $jaws.SayString('Bench probe one two three.', $false) | Out-Null; Start-Sleep 1
 $probe = Said; "=== speech through the clipboard: '$probe'"
@@ -34,17 +35,17 @@ function Press($k) {
 	if ($k -match '^jawde:(.)$') {
 		if (-not $desk) { node test/jaws/cdp.mjs keys $Matches[1] | Out-Null; Start-Sleep 3; return 1 }
 		$jaws.RunScript("jdKey$($JD[$Matches[1]])") | Out-Null
-		# The desktop's Projects list is JAWS's own dialog; it opens a moment later. Close it after hearing it.
-		if ($Matches[1] -eq 'P') { powershell -NoProfile -File "$PSScriptRoot\pick.ps1" Projects '{ESC}' | Out-Host }
-		Start-Sleep 3; return 1
+		Start-Sleep 4; return 1
 	}
-	# A JAWS list dialog holds the script call until it closes, so its keys come from another process.
-	if ($k -match '^list:([^:]+):(.+):(.+)$') {
-		$typed = $Matches[3]
-		$p = Start-Process powershell -PassThru -NoNewWindow -RedirectStandardOutput C:\pick.txt -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\pick.ps1", "`"$($Matches[2])`"", $typed
+	# A JAWS list dialog holds the script call until it closes. Its keys come from another process, through
+	# JAWS, since other programs' keys can't reach JAWS's windows; Escape if it is still open after them.
+	if ($k -match '^list:([^:]+):(.+)$') {
+		$typed = $Matches[2] -split ' '
+		$job = Start-Job { param($ks) $j = New-Object -ComObject FreedomSci.JawsApi; Start-Sleep 4
+			foreach ($k in @($ks) + 'Escape', 'Escape') { $j.RunFunction("TypeKey(""$k"")") | Out-Null; Start-Sleep 1 } } -ArgumentList (, $typed)
 		$jaws.RunScript($bound[$Matches[1]]) | Out-Null
-		$p.WaitForExit(40000) | Out-Null; Get-Content C:\pick.txt | Out-Host; Start-Sleep 1
-		return 1 + [regex]::Matches($typed, '\{\w+\}|[^{}]').Count
+		Stop-Job $job; Remove-Job $job -Force; Start-Sleep 1
+		return 1 + $typed.Count
 	}
 	if ($k -eq 'Escape') { $jaws.RunFunction('TurnOffFormsMode') | Out-Null }
 	elseif ($k -match '^\+?\{') { [System.Windows.Forms.SendKeys]::SendWait($k) }
@@ -69,7 +70,7 @@ $TASKS = @(
 			@{ way = 'Esc, Ctrl+Home, Down…'; who = 'Typical'; pre = 'Escape', 'Control+Home'; step = 'DownArrow' }
 			@{ way = 'Shift+Tab…'; who = 'Typical'; step = '+{TAB}' }
 			@{ way = 'Esc, Shift+H…'; who = 'Expert'; pre = @('Escape'); step = 'Shift+H' }
-			@{ way = 'Insert+F6, End, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F6:Headings List:{END}{ENTER}') }
+			@{ way = 'Insert+F6, End, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F6:End Enter') }
 			@{ way = 'Alt+Shift+L'; who = 'JAWDE'; pre = @('jawde:L') }) }
 	@{ task = 'Message box'; from = 'reply'; say = { 'Write your prompt to Claude' }
 		at = "document.activeElement?.dataset.testid === 'chat-input'"; done = "document.activeElement?.dataset.testid === 'chat-input'"
@@ -89,8 +90,8 @@ $TASKS = @(
 		ways = @(
 			@{ way = 'Esc, Ctrl+Home, Down…, Enter'; who = 'Typical'; pre = 'Escape', 'Control+Home'; step = 'DownArrow'; fin = @('Enter') }
 			@{ way = 'Shift+Tab…, Enter'; who = 'Typical'; step = '+{TAB}'; fin = @('{ENTER}') }
-			@{ way = 'Insert+F7, P, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F7:Links List:p{ENTER}') }
-			@{ way = 'Alt+Shift+P'; who = 'JAWDE'; pre = @('jawde:P') }) }
+			@{ way = 'Insert+F7, P, Enter'; who = 'Expert'; pre = @('list:JAWSKey+F7:p Enter') }
+			@{ way = 'Alt+Shift+P'; who = 'JAWDE'; pre = @('jawde:P'); close = $true }) }
 )
 
 $results = [Collections.Generic.List[object]]::new()
@@ -113,6 +114,8 @@ function Trial($app, $t, $w, $n) {
 	}
 	if ($hit) { foreach ($k in $w.fin) { $keys += Press $k; $heard += Said } }
 	$ok = $hit -and (-not $t.done -or (Page $t.done))
+	# The desktop's Projects list is JAWS's own dialog, heard by now.
+	if ($w.close -and $desk) { $jaws.RunFunction('TypeKey("Escape")') | Out-Null; Start-Sleep 1 }
 	$r = [ordered]@{ app = $app; task = $t.task; messages = $n; who = $w.who; way = $w.way; keys = $keys; ok = $ok; capped = -not $hit
 		words = [regex]::Matches(($heard -join ' '), '[\p{L}\p{N}]+').Count; heard = $heard }
 	"$app | $($t.task) | $n | $($w.way) | keys $keys | words $($r.words) | $(if ($ok) { 'arrived' } elseif ($hit) { 'arrived, not done' } else { 'never arrived' })" | Out-Host
@@ -122,25 +125,30 @@ function Bench($app) {
 	# All of Chrome's plain-JAWS runs come before its JAWDE runs, so no page keeps JAWDE by mistake.
 	$runs = foreach ($n in 4, 10, 30) { foreach ($t in $TASKS) { foreach ($w in $t.ways) { @{ n = $n; t = $t; w = $w } } } }
 	foreach ($x in $runs | Sort-Object -Stable { $_.w.who -eq 'JAWDE' }) {
-		try { $results.Add((Trial $app $x.t $x.w $x.n)) }
+		# JAWS's demo-mode notices can take focus mid-walk; such a walk runs again.
+		try { $r = Trial $app $x.t $x.w $x.n; if ("$($r.heard)" -match 'Authoriz|Activation|Account Sign In') { 'a JAWS notice cut in; again' | Out-Host; $r = Trial $app $x.t $x.w $x.n }; $results.Add($r) }
 		catch { "$app | $($x.t.task) | $($x.n) | $($x.w.way) | error: $_"; $results.Add([ordered]@{ app = $app; task = $x.t.task; messages = $x.n; who = $x.w.who; way = $x.w.way; ok = $false; error = "$_" }) }
 		ConvertTo-Json -InputObject $results.ToArray() -Depth 4 | Set-Content "$Out\bench.json"
 	}
 }
 
-$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', 'about:blank'
-Start-Sleep 6
-node test/jaws/cdp.mjs go http://127.0.0.1:8123/chat/b4; Start-Sleep 3
-$win = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $win = $p } }
-$desk = $false; $usable = $chromeOk
-Bench 'Chrome'
-Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
-
+# One app per run, as the workflow's matrix sets it: JAWS's 40-minute demo mode won't hold both.
+if ($env:BENCH_APP -ne 'Desktop') {
+	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--remote-debugging-port=9222', 'about:blank'
+	Start-Sleep 6
+	node test/jaws/cdp.mjs go http://127.0.0.1:8123/chat/b4; Start-Sleep 3
+	$win = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $win = $p } }
+	$desk = $false; $usable = $chromeOk
+	Bench 'Chrome'
+	Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+}
 # The desktop app: the stand-in Claude.exe, its DevTools port for setting where she starts.
-$env:CDP_PORT = '9223'; $env:STANDIN_URL = 'http://127.0.0.1:8123/chat/b4'
-$win = Start-Process 'C:\Claude\Claude.exe' -PassThru -ArgumentList '--remote-debugging-port=9223'
-Start-Sleep 7; $win.Refresh()
-$desk = $true; $usable = $deskOk
-Bench 'Desktop'
+if ($env:BENCH_APP -ne 'Chrome') {
+	$env:CDP_PORT = '9223'; $env:STANDIN_URL = 'http://127.0.0.1:8123/chat/b4'
+	$win = Start-Process 'C:\Claude\Claude.exe' -PassThru -ArgumentList '--remote-debugging-port=9223'
+	Start-Sleep 7; $win.Refresh()
+	$desk = $true; $usable = $deskOk
+	Bench 'Desktop'
+}
 node test/jaws/bench-table.mjs "$Out\bench.json" | Set-Content "$Out\bench.md"
 Get-Content "$Out\bench.md"
