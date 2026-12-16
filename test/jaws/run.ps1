@@ -186,6 +186,7 @@ if ($Only -eq 'demo') {
 	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
 	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 	$vid = [Diagnostics.Process]::Start($psi)
+	Start-Sleep 3; if ($vid.HasExited) { throw "ffmpeg stopped at once ($($vid.ExitCode)); see its error above" }
 	# Where each part starts in the video, for editing.
 	function Mark($what) { "$((([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - $vidStart) / 1000).ToString('0.0')) $what" | Add-Content C:\demo\marks.txt; "mark: $what" }
 	function Act($what, [scriptblock]$act, $wait) { Mark $what; & $act; Start-Sleep $wait }
