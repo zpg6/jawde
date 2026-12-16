@@ -77,7 +77,7 @@ Int Function jdBusy ()
 EndFunction
 
 Int Function jdMessageBox ()
-	var object box = jdFind (jdComposer, 0), int there = GetObjectName () == jdComposer
+	var object box = jdFind (jdComposer, 0), object page, int reading = !IsFormsModeActive (), int there = GetObjectName () == jdComposer
 	if !box then
 		; A claude.ai notice can hide the page: Escape closes it, then look again.
 		TypeKey ("Escape")
@@ -85,6 +85,15 @@ Int Function jdMessageBox ()
 		box = jdFind (jdComposer, 0)
 	EndIf
 	if box then
+		; Reading in the virtual cursor, focus may still be in the box, and focusing it again makes no focus
+		; event: step to the page first, so JAWS hears the box and turns on forms mode.
+		if reading then
+			page = jdFind (GetWindowName (GetAppMainWindow (GetFocus ())), UIA_DocumentControlTypeId)
+			if page then
+				page.SetFocus ()
+				Delay (1)
+			EndIf
+		EndIf
 		box.SetFocus ()
 	elIf MoveToFormField (S_BOTTOM) then
 		; No UIA: the message box is the page's last edit field.
@@ -96,8 +105,8 @@ Int Function jdMessageBox ()
 	if !IsFormsModeActive () then
 		TurnOnFormsMode ()
 	EndIf
-	; Already in the box (she read the reply with JAWS keys): focusing it again makes no focus event to speak.
-	if there then
+	; Already typing in the box: focusing it again makes no focus event to speak.
+	if there && !reading then
 		SayObjectTypeAndText ()
 	EndIf
 	return True
