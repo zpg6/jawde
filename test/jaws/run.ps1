@@ -149,6 +149,8 @@ if ($Only -eq 'all') {
 	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
 	# From the new chat, open the first chat as if picked from JAWS's list (the list itself is JAWS's own
 	# dialog, shown in the Chats step) and land on its latest reply.
+	Stop-Process -Id $claude.Id
+	$claude = Claude '/new' # a fresh app: the chat picked has its usual replies, not the stopped one above
 	Desk 'chats-pick' { "jdTestPick ran: $($jaws.RunScript('jdTestPick'))"; Start-Sleep 8 }
 	Stop-Process -Id $claude.Id
 
