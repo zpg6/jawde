@@ -8,13 +8,13 @@ $jkm = Get-ChildItem "$env:ProgramData\Freedom Scientific", $JawsDir -Recurse -F
 '=== default.jkm'; $jkm
 $shared = Split-Path ($jkm | Where-Object { $_ -match '\\enu\\' } | Select-Object -First 1)
 # JAWS ignores keys a program types, so its own keys run as the scripts default.jkm binds them to.
-$S = @{}; $section = ''
+$bound = @{}; $section = ''
 foreach ($l in Get-Content "$shared\default.jkm") {
 	if ($l -match '^\[(.+)\]') { $section = $Matches[1] }
-	elseif ($section -ne 'Laptop Keys' -and $l -match '^([^;=]+)=(\w+)' -and -not $S[$Matches[1]]) { $S[$Matches[1]] = $Matches[2] }
+	elseif ($section -ne 'Laptop Keys' -and $l -match '^([^;=]+)=(\w+)' -and -not $bound[$Matches[1]]) { $bound[$Matches[1]] = $Matches[2] }
 }
 $KEYS = 'H', 'Shift+H', 'E', 'B', 'DownArrow', 'Control+Home', 'Enter', 'JAWSKey+F6', 'JAWSKey+F7'
-'=== JAWS keys and their scripts'; foreach ($k in $KEYS) { "$k = $($S[$k])" }
+'=== JAWS keys and their scripts'; foreach ($k in $KEYS) { "$k = $($bound[$k])" }
 
 # Chrome's own JAWS scripts, all of them, plus the speech dump, so Chrome's speech is saved in Chrome.
 # Without their source a user copy would shadow them, and plain JAWS in Chrome would no longer be JAWS.
@@ -41,13 +41,13 @@ function Press($k) {
 	if ($k -match '^list:([^:]+):(.+):(.+)$') {
 		$typed = $Matches[3]
 		$p = Start-Process powershell -PassThru -NoNewWindow -RedirectStandardOutput C:\pick.txt -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\pick.ps1", "`"$($Matches[2])`"", $typed
-		$jaws.RunScript($S[$Matches[1]]) | Out-Null
+		$jaws.RunScript($bound[$Matches[1]]) | Out-Null
 		$p.WaitForExit(40000) | Out-Null; Get-Content C:\pick.txt | Out-Host; Start-Sleep 1
 		return 1 + [regex]::Matches($typed, '\{\w+\}|[^{}]').Count
 	}
 	if ($k -eq 'Escape') { $jaws.RunFunction('TurnOffFormsMode') | Out-Null }
 	elseif ($k -match '^\+?\{') { [System.Windows.Forms.SendKeys]::SendWait($k) }
-	elseif (-not $jaws.RunScript($S[$k])) { throw "JAWS didn't run $k ($($S[$k]))" }
+	elseif (-not $jaws.RunScript($bound[$k])) { throw "JAWS didn't run $k ($($bound[$k]))" }
 	Start-Sleep -Milliseconds 700; 1
 }
 
@@ -99,7 +99,7 @@ function Trial($app, $t, $w, $n) {
 	# Chrome gets JAWDE's code only for JAWDE's runs; the desktop app's JAWDE is its JAWS scripts.
 	node test/jaws/cdp.mjs $(if ($jawde -and -not $desk) { 'open' } else { 'go' }) $url | Out-Null
 	Start-Sleep 3
-	Ready $win $ready "$app $($t.task) $n $($w.way)" | Out-Host
+	Ready $win $usable "$app $($t.task) $n $($w.way)" | Out-Host
 	if (-not $desk -and (Page "!!document.getElementById('jawde-root')") -ne $jawde) { throw "JAWDE should be $(if ($jawde) { 'on' } else { 'off' })" }
 	node test/jaws/cdp.mjs $FROM[$t.from] | Out-Null
 	Start-Sleep 2; $jaws.StopSpeech() | Out-Null; Said | Out-Null
@@ -107,8 +107,8 @@ function Trial($app, $t, $w, $n) {
 	$heard = @(); $keys = 0; $hit = $false
 	foreach ($k in (@($w.pre) + @(if ($w.step) { @($w.step) * $CAP }) | Where-Object { $_ })) {
 		$keys += Press $k
-		$s = Said; $heard += $s
-		if ($s -match $say -or ($t.at -and (Page $t.at))) { $hit = $true; break }
+		$said = Said; $heard += $said
+		if ($said -match $say -or ($t.at -and (Page $t.at))) { $hit = $true; break }
 	}
 	if ($hit) { foreach ($k in $w.fin) { $keys += Press $k; $heard += Said } }
 	$ok = $hit -and (-not $t.done -or (Page $t.done))
@@ -131,7 +131,7 @@ $cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--
 Start-Sleep 6
 node test/jaws/cdp.mjs go http://127.0.0.1:8123/chat/b4; Start-Sleep 3
 $win = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $win = $p } }
-$desk = $false; $ready = $chromeOk
+$desk = $false; $usable = $chromeOk
 Bench 'Chrome'
 Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
 
@@ -139,7 +139,7 @@ Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
 $env:CDP_PORT = '9223'; $env:STANDIN_URL = 'http://127.0.0.1:8123/chat/b4'
 $win = Start-Process 'C:\Claude\Claude.exe' -PassThru -ArgumentList '--remote-debugging-port=9223'
 Start-Sleep 7; $win.Refresh()
-$desk = $true; $ready = $deskOk
+$desk = $true; $usable = $deskOk
 Bench 'Desktop'
 node test/jaws/bench-table.mjs "$Out\bench.json" | Set-Content "$Out\bench.md"
 Get-Content "$Out\bench.md"
