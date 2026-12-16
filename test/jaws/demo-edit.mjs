@@ -1,6 +1,6 @@
 // Edits a demo take into the finished video: node test/jaws/demo-edit.mjs <demo-dir> <out-dir> (needs ffmpeg; on macOS).
 // <demo-dir> holds what the JAWS workflow uploads: screen.mkv, jaws.wav, marks.txt, track.jsonl.
-// Before parts run at 3x; after parts get an eased auto-zoom on the tracked focus and the slim HUD.
+// Every part plays in real time, with an eased auto-zoom on the tracked focus and the slim HUD.
 import { chromium } from 'playwright';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -33,11 +33,12 @@ for (const [i, m] of marks.entries()) {
 
 // What each action shows: keys, what it does, and what real JAWS said for it in the test runs.
 const HUD = {
+  'before: find the message box by tabbing': [['Tab'], 'Tab, to find the message box', ''],
+  'before: hunt for the reply, heading by heading': [['H'], 'From the top, heading by heading, to the reply', ''],
   'message box': [['Alt', 'Shift', 'M'], 'Message box', 'Write your prompt to Claude, edit'],
   'ask': [[], 'She types her question', ''],
   'wait for the reply': [['Alt', 'Shift', 'L'], 'Latest reply', 'Waiting.'],
   'read it all': [['Insert', '↓'], 'Say All', ''],
-  'stop reading': [['Ctrl'], 'Stop speech', ''],
   'follow-up': [['Alt', 'Shift', 'M'], 'A follow-up', 'Write your prompt to Claude, edit'],
   'read the follow-up': [['Insert', '↓'], 'Say All', ''],
   'older chats': [['Alt', 'Shift', 'C'], 'Chats', 'Recent chats, modal dialog'],
@@ -47,9 +48,6 @@ const HUD = {
   'desktop: message box': [['Alt', 'Shift', 'M'], 'Message box', 'Write your prompt to Claude, edit'],
   'desktop: ask': [[], 'She types her question', ''],
   'desktop: wait for the reply': [['Alt', 'Shift', 'L'], 'Latest reply', 'Waiting.'],
-  'desktop: read it all': [['Insert', '↓'], 'Say All', ''],
-  'desktop: stop reading': [['Ctrl'], 'Stop speech', ''],
-  'desktop: back to the reply': [['Shift', '2'], 'Previous message', 'Claude responded: Potato leek soup…'],
   'desktop: previous message': [['Shift', '2'], 'Previous message', 'You said: What is an easy dinner…'],
   'desktop: next message': [['2'], 'Next message', 'Claude responded: Potato leek soup…'],
 };
@@ -57,8 +55,8 @@ const HUD = {
 // The eased camera: aim at the tracked box (padded, 16:9, never closer than 45% of the screen),
 // hold while the target barely moves, and glide with a critically damped spring.
 // What each step is about, for the camera: the focused control, the latest reply, the one before it, or a dialog.
-const SUBJECT = { 'wait for the reply': 'last', 'read it all': 'last', 'stop reading': 'last', 'read the follow-up': 'last', 'open one': 'last',
-  'back to the reply': 'last', 'previous message': 'prev', 'next message': 'last', 'older chats': 'dialog', 'help': 'dialog' };
+const SUBJECT = { 'wait for the reply': 'last', 'read it all': 'last', 'read the follow-up': 'last', 'open one': 'last',
+  'previous message': 'prev', 'next message': 'last', 'older chats': 'dialog', 'help': 'dialog' };
 const TASKBAR = 0, WMAX = Math.floor(((SH - TASKBAR) * 16) / 9 / 2) * 2; // the taskbar auto-hides in takes since 14
 // What the camera frames at t: the subject of the latest action in this part, or nothing before the first one.
 function subject(t, t0) {
@@ -128,31 +126,11 @@ async function card(id, title, sub, tag, secs) {
     '-vf', `fps=${FPS},format=yuv420p,fade=in:st=0:d=0.3,fade=out:st=${secs - 0.3}:d=0.3`, '-af', `${A},adelay=300:all=1,apad`, '-t', String(secs), '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', f);
   parts.push(f);
 }
-// A real-time clock, top right, so 3x parts and holds never hide how long things really took. It reads the
-// source's own time, so it runs 3x in the before parts and stops while a hold is frozen.
+// A clock, top right, from the start of each part, so a hold never hides how long things really took: it
+// reads the source's own time and stops while a hold is frozen.
 const PILL = `${out}/parts/clock.png`;
 await shot('<div class="hud" style="top:40px;bottom:auto;left:auto;right:56px;translate:none;width:236px;height:60px"><div class="say"><b>REAL TIME</b></div></div>', PILL, true);
 const CLOCK = (v, o) => `movie=${PILL},format=rgba[pill${n}];${v}[pill${n}]overlay,drawtext=fontfile='/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf':fontsize=38:fontcolor=white:x=W-56-24-tw:y=40+(60-th)/2:text='%{eif\\:trunc(t/60)\\:d}\\:%{eif\\:mod(trunc(t)\\,60)\\:d\\:2}'${o}`;
-// Before parts: 3x, with a plain caption for each stage of the hunt.
-async function fast(t0, t1, prefix) {
-  const steps = marks.filter((m) => m.t >= t0 && m.t < t1 && m.label.startsWith(prefix));
-  const inputs = [], overlays = [];
-  for (const [i, m] of steps.entries()) {
-    const png = `${out}/parts/hud${n}-${i}.png`, text = m.label.slice(prefix.length);
-    await shot(hudHtml([[], text[0].toUpperCase() + text.slice(1), '']), png, true);
-    const s = (m.t - t0) / 3, d = Math.max(((steps[i + 1]?.t ?? t1) - m.t) / 3, 1);
-    inputs.push('-loop', '1', '-t', String(d), '-i', png);
-    overlays.push({ s, d });
-  }
-  let fc = `[0:v]scale=${OW}:${OH}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${OW}:${OH}:(ow-iw)/2:(oh-ih)/2:color=0x141416[s${n}];${CLOCK(`[s${n}]`, `,setpts=PTS/3,fps=${FPS},format=yuv420p[v0]`)}`;
-  overlays.forEach(({ s, d }, i) => {
-    fc += `;[${i + 2}:v]format=rgba,fade=in:st=0:d=0.2:alpha=1,fade=out:st=${(d - 0.2).toFixed(2)}:d=0.2:alpha=1,setpts=PTS+${s.toFixed(3)}/TB[h${i}];[v${i}][h${i}]overlay=enable='between(t,${s.toFixed(3)},${(s + d).toFixed(3)})'[v${i + 1}]`;
-  });
-  const f = `${out}/parts/${String(n++).padStart(2, '0')}.mp4`;
-  ff('-ss', String(t0), '-to', String(t1), '-i', `${src}/screen.mkv`, '-ss', String(t0), '-to', String(t1), '-i', `${src}/jaws.wav`, ...inputs,
-    '-filter_complex', `${fc};[1:a]atempo=1.5,atempo=2,${A}[a]`, '-map', `[v${overlays.length}]`, '-map', '[a]', '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', f);
-  parts.push(f);
-}
 async function zoomed(t0, t1) {
   const cam = camera(t0, t1);
   writeFileSync(`${out}/parts/cam${n}.txt`, cam.map((c) => `${c.t.toFixed(3)} crop w ${c.w}, crop h ${c.h}, crop x ${c.x}, crop y ${c.y};`).join('\n'));
@@ -166,7 +144,8 @@ async function zoomed(t0, t1) {
     const cf = cam[Math.min(cam.length - 1, Math.round((m.t + 1.2 - t0) * FPS))], low = cf.y + cf.h >= SH - 8;
     await shot(hudHtml(HUD[m.label], low), png, true);
     const fr = Math.round((m.t - t0) * FPS), h = c ? Math.round((c.d + 0.3) * FPS) : 0;
-    const s = (fr + held) / FPS, d = Math.min(Math.max((acts[i + 1]?.t ?? t1) - m.t, 1.5), 6) + h / FPS;
+    // A step of the hunt keeps its caption until the next; a key's shows for at most 6 s.
+    const s = (fr + held) / FPS, d = Math.min(Math.max((acts[i + 1]?.t ?? t1) - m.t, 1.5), m.label.startsWith('before: ') ? Infinity : 6) + h / FPS;
     if (h) holds.push({ fr, at: fr + held, h, f: c.f });
     held += h;
     inputs.push('-loop', '1', '-t', String(d), '-i', png);
@@ -190,16 +169,12 @@ async function zoomed(t0, t1) {
 }
 
 await card('title', 'JAWDE', 'claude.ai with the JAWS screen reader', '', 3.5);
-await card(['before', 'begin'], 'Before', 'Plain JAWS in Chrome, in a ten-message chat', 'Chrome · 3× speed', 2.8);
-await fast(at('before'), at('after'), 'before: ');
-await card('after', 'After', 'The same question, with JAWDE', 'Chrome', 2.5);
-await zoomed(at('after'), at('desktop before') ?? at('end'));
-if (at('desktop before') !== undefined) {
-  await card('desktop before', 'Before', 'Plain JAWS in the Claude desktop app', 'Desktop · 3× speed', 2.8);
-  await fast(at('desktop before'), at('desktop after'), 'desktop before: ');
-  await card('desktop after', 'After', "With JAWDE's JAWS scripts", 'Desktop', 2.5);
-  await zoomed(at('desktop after'), at('end'));
-}
+await card(['before', 'begin'], 'Before', 'Plain JAWS in Chrome, in a ten-message chat', 'Chrome · real time', 2.8);
+await zoomed(at('before'), at('after'));
+await card('after', 'After', 'The same chat and question, with JAWDE', 'Chrome · real time', 2.5);
+await zoomed(at('after'), at('desktop after'));
+await card('desktop after', 'The desktop app', "The same chat and question, with JAWDE's JAWS scripts", 'Desktop · real time', 2.5);
+await zoomed(at('desktop after'), at('end'));
 await card('end', 'Eight keys, all Alt+Shift', 'M message · L latest reply · D dictate · X stop · N new chat · C chats · P projects · H help', 'github.com/zpg6/jawde', 5);
 await browser.close();
 writeFileSync(`${out}/parts.txt`, parts.map((p) => `file '${p}'`).join('\n'));

@@ -30,15 +30,6 @@ Script jdTestKeys ()
 	jdTestWrite ("C:\\jaws-keys.txt", all)
 EndScript
 
-; The demo's voice: 13% faster than JAWS's default, as JAWS users set it. Saved, so it holds in every app.
-Script jdTestRate ()
-	var int r = GetVoiceRate (VCTX_PCCURSOR), int m = GetVoiceRate (VCTX_MESSAGE), int lo, int hi
-	GetSynthRateRange (lo, hi)
-	SetVoiceRate (VCTX_PCCURSOR, r * 113 / 100, True)
-	SetVoiceRate (VCTX_MESSAGE, m * 113 / 100, True)
-	jdTestWrite ("C:\\jaws-rate.txt", "rate " + IntToString (r) + " to " + IntToString (GetVoiceRate (VCTX_PCCURSOR)) + ", messages " + IntToString (m) + " to " + IntToString (GetVoiceRate (VCTX_MESSAGE)) + ", range " + IntToString (lo) + " to " + IntToString (hi))
-EndScript
-
 ; What picking the first chat in the Chats list does, without JAWS's dialog.
 Script jdTestPick ()
 	var string names, string idx
@@ -171,11 +162,6 @@ if ($Only -eq 'demo') {
 	# Full HD if the runner's display allows it.
 	try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "resolution unchanged: $_" }
 	"screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
-	# A faster voice first, through the Claude scripts' context.
-	$claude = Claude '/chat/c1'
-	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
-	Get-Content C:\jaws-rate.txt -Encoding Unicode
-	Stop-Process -Id $claude.Id
 	# Nothing but the app on screen: the taskbar hides, the runner's console goes down, Claude.exe opens maximized.
 	"taskbar auto-hide: $([W.U]::AutoHideTaskbar() -band 1)"
 	(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
@@ -219,14 +205,13 @@ if ($Only -eq 'demo') {
 		if ((node test/jaws/cdp.mjs "document.activeElement.ariaLabel || ''") -eq '"Write your prompt to Claude"') { break }
 		[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
 	}
-	Mark 'before: ask'
 	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
 	Mark 'before: hunt for the reply, heading by heading'
 	Hunt
 
-	# AFTER: the same, with JAWDE.
+	# AFTER: the same chat and question, with JAWDE.
 	Mark 'after'
-	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=120'
+	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/chat/k1?demo&speed=120'
 	Ready $crWin $chromeOk 'the demo'
 	Start-Sleep 5 # JAWDE ready, Alt Shift H for help
 	Act 'message box' { PK M } 3
@@ -251,25 +236,11 @@ if ($Only -eq 'demo') {
 		Start-Sleep 7; $p.Refresh(); Ready $p $deskOk "Claude.exe $path"; "  Claude.exe maximized: $([W.U]::IsZoomed($p.MainWindowHandle))"; $p
 	}
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9223'
-	Mark 'desktop before'
-	$dk = StandIn '/chat/k1?demo&speed=120'
-	Mark 'desktop before: find the message box by tabbing'
-	foreach ($i in 1..30) {
-		if ((node test/jaws/cdp.mjs "document.activeElement.ariaLabel || ''") -eq '"Write your prompt to Claude"') { break }
-		[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
-	}
-	Act 'desktop before: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
-	Mark 'desktop before: hunt for the reply, heading by heading'
-	Hunt
-	Stop-Process -Id $dk.Id
 	Mark 'desktop after'
-	$dk = StandIn '/new?demo&speed=120'
+	$dk = StandIn '/chat/k1?demo&speed=120'
 	Act 'desktop: message box' { JScript 'jdKeyMessage' } 3
 	Act 'desktop: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
 	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest'; Replied } 5
-	Act 'desktop: read it all' { JScript 'SayAll' } 42
-	# Say All leaves JAWS at the end of the page: back to the reply, then her question, then forward again.
-	Act 'desktop: back to the reply' { JScript 'jdPriorMessage' } 4
 	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 4
 	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
 	Stop-Process -Id $trk.Id
