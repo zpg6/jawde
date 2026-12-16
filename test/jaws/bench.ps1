@@ -18,11 +18,17 @@ $KEYS = 'H', 'Shift+H', 'E', 'B', 'DownArrow', 'Control+Home', 'Enter', 'JAWSKey
 
 # JAWS ships Chrome's scripts compiled only, so a speech dump can't join them (a user chrome.jss would shadow
 # them). JAWS's own Insert+Space, Control+H copies its speech history in any app.
+# The history is cleared only once a copy has landed, so a busy JAWS never loses what it said.
 function Said {
-	Set-Clipboard -Value ' '
-	$jaws.RunScript('CopySpeechHistoryToClipboard') | Out-Null; $jaws.RunFunction('ClearSpeechHistory') | Out-Null
+	foreach ($i in 1..3) {
+		Set-Clipboard -Value 'jd-none'
+		$jaws.RunScript('CopySpeechHistoryToClipboard') | Out-Null; Start-Sleep -Milliseconds 300
+		$h = "$(Get-Clipboard -Raw)"
+		if ($h -ne 'jd-none') { break }
+	}
+	$jaws.RunFunction('ClearSpeechHistory') | Out-Null
 	# JAWS marks up roles and states with control characters; she hears words.
-	Start-Sleep -Milliseconds 200; ("$(Get-Clipboard -Raw)" -replace '(?im)^.*copied to (the )?clipboard.*$', '' -replace '[\x1d\x1e\s]+', ' ').Trim()
+	($h -replace 'jd-none', '' -replace '(?im)^.*copied to (the )?clipboard.*$', '' -replace '[\x1d\x1e\s]+', ' ').Trim()
 }
 $jaws.SayString('Bench probe one two three.', $false) | Out-Null; Start-Sleep 1
 $probe = Said; "=== speech through the clipboard: '$probe'"
@@ -124,8 +130,8 @@ function Trial($app, $t, $w, $n) {
 	if ($hit) { foreach ($k in $w.fin) { $keys += Press $k; $heard += Said } }
 	$ok = $hit -and (-not $t.done -or (Page $t.done))
 	# The desktop's Projects list is JAWS's own dialog, heard by now.
-	if ($w.close -and $desk) { $jaws.RunFunction('TypeKey("Escape")') | Out-Null; Start-Sleep 1 }
-	$r = [ordered]@{ app = $app; task = $t.task; messages = $n; who = $w.who; way = $w.way; keys = $keys; ok = $ok; capped = -not $hit
+	if ($w.close -and $desk) { $h = [W.U]::FindWindow($null, 'Projects'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }; Start-Sleep 1 }
+	$r = [ordered]@{ app = $app; task = $t.task; messages = $n; who = $w.who; way = $w.way; keys = $keys; ok = $ok; hit = $hit; capped = -not $hit -and !!$w.step
 		words = [regex]::Matches(($heard -join ' '), '[\p{L}\p{N}]+').Count; heard = $heard; start = $start }
 	"$app | $($t.task) | $n | $($w.way) | keys $keys | words $($r.words) | $(if ($ok) { 'arrived' } elseif ($hit) { 'arrived, not done' } else { 'never arrived' })" | Out-Host
 	$r

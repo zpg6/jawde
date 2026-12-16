@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 
 const runs = JSON.parse(readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
 const apps = [...new Set(runs.map((r) => r.app))];
-const cell = (r) => !r ? ' | ' : r.error ? 'error | ' : r.capped ? `> ${r.keys} | > ${r.words}` : r.ok ? `${r.keys} | ${r.words}` : `${r.keys}, not done | ${r.words}`;
+// Capped: the key ran out before JAWS said the place. Unheard: one key, and JAWS never said where she was.
+const cell = (r) => !r ? ' | ' : r.error ? 'error | ' : r.capped ? `> ${r.keys} | > ${r.words}` : !r.hit ? `${r.keys}, unheard | ${r.words}`
+  : r.ok ? `${r.keys} | ${r.words}` : `${r.keys}, not done | ${r.words}`;
 const tasks = [...new Set(runs.map((r) => r.task))], who = ['Typical', 'Expert', 'JAWDE'];
 runs.sort((a, b) => tasks.indexOf(a.task) - tasks.indexOf(b.task) || a.messages - b.messages || who.indexOf(a.who) - who.indexOf(b.who));
 const rows = new Map();
