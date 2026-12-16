@@ -155,7 +155,7 @@ if ($Only -eq 'demo') {
 	$vid = [Diagnostics.Process]::Start($psi)
 	# Where each part starts in the video, for editing.
 	function Mark($what) { "$((([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - $vidStart) / 1000).ToString('0.0')) $what" | Add-Content C:\demo\marks.txt; "mark: $what" }
-	function Do($what, [scriptblock]$act, $wait) { Close-Popups; "demo: $what"; & $act; Start-Sleep $wait }
+	function Act($what, [scriptblock]$act, $wait) { Close-Popups; "demo: $what"; & $act; Start-Sleep $wait }
 	function PK($k) { node test/jaws/cdp.mjs keys $k | Out-Null }
 	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
 	Start-Sleep 2
@@ -171,30 +171,30 @@ if ($Only -eq 'demo') {
 		Close-Popups; [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
 	}
 	Mark 'before: ask'
-	Do 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
+	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
 	Mark 'before: hunt for the reply, heading by heading'
 	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
 	foreach ($i in 1..15) { Close-Popups; JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
-	Do 'read it' { JScript 'SayAll' } 12
-	Do 'stop' { $jaws.StopSpeech() | Out-Null } 2
+	Act 'read it' { JScript 'SayAll' } 12
+	Act 'stop' { $jaws.StopSpeech() | Out-Null } 2
 
 	# AFTER: the same, with JAWDE.
 	Mark 'after'
 	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=300'
 	Ready $crWin $chromeOk 'the demo'
 	Start-Sleep 5 # JAWDE ready, Alt Shift H for help
-	Do 'message box' { PK M } 3
-	Do 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
-	Do 'wait for the reply' { PK L } 14
-	Do 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 30
-	Do 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
-	Do 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L } 10
-	Do 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 12
-	Do 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
-	Do 'older chats' { PK C } 5
-	Do 'open one' { PK Enter } 8
-	Do 'help' { PK H } 12
-	Do 'close help' { PK Escape } 4
+	Act 'message box' { PK M } 3
+	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
+	Act 'wait for the reply' { PK L } 14
+	Act 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 30
+	Act 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Act 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L } 10
+	Act 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 12
+	Act 'stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Act 'older chats' { PK C } 5
+	Act 'open one' { PK Enter } 8
+	Act 'help' { PK H } 12
+	Act 'close help' { PK Escape } 4
 	Mark 'end'
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
 	Stop-Process -Id $aud.Id

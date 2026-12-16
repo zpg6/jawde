@@ -16,6 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Seconds, not the minutes of setup below, to catch a script that won't parse.
+      - name: Parse the test scripts
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem test/jaws/*.ps1) { $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e) | Out-Null; if ($e) { $e | ForEach-Object { "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 } }
+          'parsed'
+
       # Runners have no sound card, and JAWS needs one.
       - name: Virtual sound card (Scream)
         shell: pwsh
