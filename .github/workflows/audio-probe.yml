@@ -1,0 +1,58 @@
+# Proves the runner can record what plays to the default playback device: gh workflow run audio-probe.yml
+# Runners have no sound card. VB-CABLE adds one whose "CABLE Input" playback plays into its "CABLE Output" recording device.
+name: audio-probe
+on: workflow_dispatch
+
+jobs:
+  record:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Virtual sound card (VB-CABLE), made the default
+        shell: pwsh
+        run: |
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          Get-Service Audiosrv, AudioEndpointBuilder | Set-Service -StartupType Automatic -PassThru | Start-Service
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip -OutFile C:\vbcable.zip
+          Expand-Archive C:\vbcable.zip C:\vbcable
+          (Get-AuthenticodeSignature C:\vbcable\vbaudio_cable64_win10.cat).SignerCertificate.Subject
+          $p = Start-Process C:\vbcable\VBCABLE_Setup_x64.exe -ArgumentList '-i', '-h' -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'VB-CABLE setup hung' }
+          "setup exit $($p.ExitCode) after $([int]$t.Elapsed.TotalSeconds) s"
+          Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound device: $($_.Name) ($($_.Status))" }
+          Install-PackageProvider NuGet -Force | Out-Null
+          Install-Module AudioDeviceCmdlets -Force -Scope CurrentUser
+          Get-AudioDevice -List | Format-Table Index, Type, Default, Name -AutoSize | Out-String -Width 200
+          $cable = Get-AudioDevice -List | Where-Object { $_.Type -eq 'Playback' -and $_.Name -like 'CABLE Input*' }
+          if (!$cable) { throw 'no CABLE Input playback device' }
+          Set-AudioDevice -ID $cable.ID | Out-Null
+          "default playback: $((Get-AudioDevice -Playback).Name)"
+          "install took $([int]$t.Elapsed.TotalSeconds) s"
+
+      - name: ffmpeg
+        shell: pwsh
+        run: |
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          if (!(Get-Command ffmpeg -ErrorAction Ignore)) { choco install ffmpeg -y --no-progress | Select-Object -Last 2 }
+          "ffmpeg ready after $([int]$t.Elapsed.TotalSeconds) s"
+
+      - name: Record SAPI speech from CABLE Output
+        shell: pwsh
+        run: |
+          ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1 | Select-String '\(audio\)' -Context 0, 1
+          $rec = Start-Process ffmpeg -ArgumentList '-hide_banner -loglevel error -y -f dshow -i audio="CABLE Output (VB-Audio Virtual Cable)" -t 12 C:\probe.wav' -PassThru -NoNewWindow
+          Start-Sleep 2
+          Add-Type -AssemblyName System.Speech
+          (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('Hello from the GitHub runner. This sentence played to the default device and came back through the virtual cable.')
+          if (!$rec.WaitForExit(30000)) { $rec.Kill(); throw 'ffmpeg did not stop' }
+          ffmpeg -hide_banner -i C:\probe.wav -af 'astats=measure_perchannel=none,volumedetect' -f null - 2>&1 | Select-String 'Duration|RMS level|Peak level|mean_volume|max_volume'
+          $rms = [double](ffmpeg -hide_banner -i C:\probe.wav -af astats=measure_perchannel=none -f null - 2>&1 | Select-String 'RMS level dB: (\S+)').Matches[0].Groups[1].Value
+          if ($rms -lt -50) { throw "RMS $rms dB: silence" }
+          "speech recorded: RMS $rms dB"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-wav
+          path: C:\probe.wav
+          if-no-files-found: ignore
