@@ -2,7 +2,12 @@
 # JAWS runs in its 40-minute demo mode. Its Remote Command Server (the W3C AT Driver protocol)
 # hands us everything it says as text, the way W3C ARIA-AT tests screen readers.
 name: jaws
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'all, or chrome for the Chrome pass alone'
+        default: all
 
 jobs:
   speech:
@@ -73,7 +78,7 @@ jobs:
 
       - name: What JAWS says, key by key
         shell: pwsh
-        run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR -Chrome '${{ steps.chrome.outputs.chrome-path }}'
+        run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR -Chrome '${{ steps.chrome.outputs.chrome-path }}' -Only '${{ inputs.only }}'
 
       - name: Screenshot
         if: always()

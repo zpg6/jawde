@@ -1,7 +1,7 @@
 # Drives real JAWS on a Windows runner and records what it says, step by step.
 # JAWS demo mode has no speech server, so a test-only script writes JAWS's own Speech History to a file.
 # The history is one for all apps, so the stand-in Claude.exe also saves what JAWS said in Chrome.
-param([string]$JawsDir, [string]$Chrome, [string]$Out = "$PWD\jaws-speech")
+param([string]$JawsDir, [string]$Chrome, [string]$Only = 'all', [string]$Out = "$PWD\jaws-speech")
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $settings = (Get-ChildItem "$env:APPDATA\Freedom Scientific\JAWS\*\Settings\enu" -Directory | Select-Object -Last 1).FullName
@@ -55,6 +55,7 @@ function Heard($name, $app) {
 }
 
 # 1. The Claude desktop scripts, on the stand-in page.
+if ($Only -eq 'all') {
 $claude = Claude '/chat/c1'
 $jaws.RunScript('jdTestKeys') | Out-Null; Start-Sleep 1
 "=== key bindings`n$(Get-Content C:\jaws-keys.txt -Raw -Encoding Unicode)"
@@ -78,6 +79,7 @@ Stop-Process -Id $claude.Id
 # 2. The same scripts on a frozen copy of real claude.ai markup.
 $claude = Claude '/chat/live'
 foreach ($k in 'Latest', 'Message') { $jaws.RunScript("jdKey$k") | Out-Null; Heard "live-$k-script" }
+} else { $claude = Claude '/chat/live' }
 
 # 3. The Chrome extension under real JAWS. Alt+Shift keys pass through JAWS to the page.
 # A DevTools port (CI only) lets the test ask the page what JAWDE did after each key.
@@ -89,10 +91,21 @@ Start-Sleep 10
 $crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
 Front $crWin
 function Page($what) { "page: $(node test/jaws/cdp.mjs "JSON.stringify({ jawde: !!document.getElementById('jawde-root'), strip: document.getElementById('jawde-strip')?.innerText.replace(/\n/g, ' | '), focus: document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').slice(0, 60) })")" }
-"pages: $((Invoke-RestMethod http://127.0.0.1:9222/json) | ForEach-Object { "$($_.type) $($_.url)" })"
+function Shot($name) {
+	Add-Type -AssemblyName System.Drawing
+	$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+	$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+	[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+	$bmp.Save("$Out\$name.png")
+}
 Page
+"extension loaded by Chrome: $(node test/jaws/cdp.mjs "!!document.getElementById('jawde-root')")"
+node test/jaws/cdp.mjs inject
+Start-Sleep 2
+Page
+Shot 'chrome-open'
 Heard 'chrome-open' $crWin
-foreach ($k in 'm', 'l', 'h') { Key "%+$k"; Page; Heard "chrome-alt-shift-$k" $crWin; if ($k -eq 'h') { Key '{ESC}' } }
+foreach ($k in 'm', 'l', 'h') { Key "%+$k"; Page; Shot "chrome-alt-shift-$k"; Heard "chrome-alt-shift-$k" $crWin; if ($k -eq 'h') { Key '{ESC}' } }
 Key '%+m'
 Key 'What is a good name for a cat?{ENTER}'
 Key '%+l'
