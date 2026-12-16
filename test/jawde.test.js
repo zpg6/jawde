@@ -144,6 +144,7 @@ test('Alt+Shift+L lands on the latest reply\'s own heading, and again on a secon
   assert.ok(await page.$eval('.jawde-current', (el) => el.textContent.includes('Cheaper plan')));
   const before = await page.evaluate(() => window.__focusCount);
   await keys(page, 'L');
+  await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => window.__focusCount), before + 1, 'JAWS needs a fresh focus event to move back');
   assert.equal(await page.$eval('#jawde-strip .jawde-key', (e) => e.textContent), 'Alt+Shift+L · Latest reply');
   await page.close();
@@ -314,6 +315,7 @@ test('Alt+Shift+M finds the real message box, not claude.ai\'s hidden copy, and 
   await page.keyboard.type('draft');
   const before = await page.evaluate(() => window.__focusCount);
   await keys(page, 'M');
+  await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => window.__focusCount), before + 1);
   await page.keyboard.type(' more');
   assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'draft more');
@@ -663,6 +665,25 @@ test('a finished status left from an earlier reply does not silence the next one
   await page.evaluate(() => window.__quiet());
   await ask(page, 'Second');
   await heard(page, /^Reply ready\. Alt Shift L\.$/);
+  await page.close();
+});
+
+test('Alt+Shift+M from inside the box leaves it for a beat, so JAWS hears it again; letters typed at once still land', async () => {
+  const page = await open('/new');
+  await keys(page, 'M');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    window.__gap = null;
+    document.addEventListener('focusout', () => { window.__out = performance.now(); }, { once: true });
+    document.addEventListener('focusin', () => { window.__gap = performance.now() - window.__out; }, { once: true });
+  });
+  await keys(page, 'M');
+  await page.waitForTimeout(200);
+  // In one go, blur and focus reach JAWS as no change at all: she'd hear nothing and stay out of forms mode.
+  assert.ok((await page.evaluate(() => window.__gap)) >= 50, 'focus is off the box long enough to count');
+  await keys(page, 'M');
+  await page.keyboard.type('fast');
+  assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'fast');
   await page.close();
 });
 

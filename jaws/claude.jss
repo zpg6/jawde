@@ -77,7 +77,7 @@ Int Function jdBusy ()
 EndFunction
 
 Int Function jdMessageBox ()
-	var object box = jdFind (jdComposer, 0)
+	var object box = jdFind (jdComposer, 0), int there = GetObjectName () == jdComposer
 	if !box then
 		; A claude.ai notice can hide the page: Escape closes it, then look again.
 		TypeKey ("Escape")
@@ -95,6 +95,10 @@ Int Function jdMessageBox ()
 	Pause ()
 	if !IsFormsModeActive () then
 		TurnOnFormsMode ()
+	EndIf
+	; Already in the box (she read the reply with JAWS keys): focusing it again makes no focus event to speak.
+	if there then
+		SayObjectTypeAndText ()
 	EndIf
 	return True
 EndFunction

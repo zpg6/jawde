@@ -126,10 +126,16 @@
 
   let marked = null;
   // Focus even when it is already there: JAWS only follows a focus change.
-  function refocus(el) {
-    if (document.activeElement === el) el.blur();
+  // then: what to do once focus is there. Focus already on el is moved off and back after a beat: a screen
+  // reader hears nothing from focusing the same element again, and JAWS stays out of forms mode.
+  function refocus(el, then) {
     if (!el.hasAttribute('tabindex') && !el.matches('a, button, input, textarea, [contenteditable]')) el.setAttribute('tabindex', '-1');
-    el.focus();
+    if (document.activeElement !== el) return void (el.focus(), then?.());
+    el.blur();
+    // A key she presses meanwhile brings focus back at once, so the letter lands in the box.
+    const back = () => { clearTimeout(t); removeEventListener('keydown', back, true); el.focus(); then?.(); };
+    const t = setTimeout(back, 100);
+    addEventListener('keydown', back, true);
   }
 
   // stamp: the key count when this was asked for. Any key since then means she has moved on.
@@ -180,14 +186,14 @@
       armed = false;
       const box = composer();
       if (!box) return say('No message box.');
-      refocus(box);
       said.textContent = 'In the message box.';
       // The caret goes after the last word, inside the editor's last paragraph.
-      if (box.isContentEditable) {
+      refocus(box, () => {
+        if (!box.isContentEditable) return;
         let n = box;
         while (n.lastChild && n.lastChild.nodeName !== 'BR') n = n.lastChild;
         getSelection().collapse(n, n.nodeType === 3 ? n.length : n.childNodes.length - (n.lastChild ? 1 : 0));
-      }
+      });
     },
     latest() {
       if (!busy() && !sendPending()) return goToLatest();
