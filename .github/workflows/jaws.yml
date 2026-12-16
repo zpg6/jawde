@@ -28,10 +28,13 @@ jobs:
         shell: pwsh
         run: |
           Start-Service audio*
-          # Scream sends what plays to 127.0.0.1:4010, where the demo records JAWS's voice.
+          # Scream sends what plays to a local UDP port, where the demo records JAWS's voice. Runners reserve
+          # some port ranges (bind fails with EACCES), so take the first port that really binds.
+          $port = 4010, 4011, 5010, 6010, 7010, 8010, 9010, 24010, 34010 | Where-Object { try { [System.Net.Sockets.UdpClient]::new($_).Dispose(); $true } catch { $false } } | Select-Object -First 1
+          "Scream port: $port"; Set-Content C:\scream-port.txt $port
           New-Item HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options -Force | Out-Null
           Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastIPv4 '127.0.0.1'
-          New-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastPort -Value 4010 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options UnicastPort -Value $port -PropertyType DWord -Force | Out-Null
           Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/3.6/Scream3.6.zip -OutFile C:\Scream.zip
           Expand-Archive C:\Scream.zip C:\Scream
           $cert = (Get-AuthenticodeSignature C:\Scream\Install\driver\Scream.sys).SignerCertificate
