@@ -196,11 +196,15 @@ if ($Only -eq 'demo') {
 	function Act($what, [scriptblock]$act, $wait) { Mark $what; & $act; Start-Sleep $wait }
 	function PK($k) { node test/jaws/cdp.mjs keys $k | Out-Null }
 	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
+	# Until Claude has finished replying: Alt+Shift+L lands then, and Say All before it reads a page still changing.
+	function Replied { foreach ($i in 1..120) { if ((node test/jaws/cdp.mjs "![...document.querySelectorAll('button')].some(b => b.ariaLabel == 'Stop response')") -eq 'true') { return }; Start-Sleep 0.5 } }
+	# A key she presses cuts JAWS off; a script run through its API does not, so each heading would queue behind the last.
+	function Hunt { "  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"; foreach ($i in 1..15) { $jaws.StopSpeech() | Out-Null; JScript 'MoveToNextHeading'; Start-Sleep 1.8 } }
 	Start-Sleep 2
 
 	# BEFORE: plain JAWS in a ten-message chat, the way she had to do it.
 	Mark 'before'
-	node test/jaws/cdp.mjs go 'http://127.0.0.1:8123/chat/k1?demo&speed=300'
+	node test/jaws/cdp.mjs go 'http://127.0.0.1:8123/chat/k1?demo&speed=120'
 	[W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null
 	Start-Sleep 8
 	Mark 'before: find the message box by tabbing'
@@ -211,20 +215,19 @@ if ($Only -eq 'demo') {
 	Mark 'before: ask'
 	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
 	Mark 'before: hunt for the reply, heading by heading'
-	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
-	foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
+	Hunt
 
 	# AFTER: the same, with JAWDE.
 	Mark 'after'
-	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=300'
+	node test/jaws/cdp.mjs open 'http://127.0.0.1:8123/new?demo&speed=120'
 	Ready $crWin $chromeOk 'the demo'
 	Start-Sleep 5 # JAWDE ready, Alt Shift H for help
 	Act 'message box' { PK M } 3
 	Act 'ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
-	Act 'wait for the reply' { PK L } 14
+	Act 'wait for the reply' { PK L; Replied } 5
 	# Say All reads to the end of the page and stops there: FSAPI's StopSpeech cuts only the line it's on.
 	Act 'read it all' { $jaws.RunScript('SayAll') | Out-Null } 42
-	Act 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L } 10
+	Act 'follow-up' { PK M; Start-Sleep 2; node test/jaws/cdp.mjs type 'Make it vegan.' | Out-Null; Start-Sleep 1; PK L; Replied } 5
 	Act 'read the follow-up' { $jaws.RunScript('SayAll') | Out-Null } 22
 	Act 'older chats' { PK C } 5
 	Act 'open one' { PK Enter } 8
@@ -242,7 +245,7 @@ if ($Only -eq 'demo') {
 	}
 	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9223'
 	Mark 'desktop before'
-	$dk = StandIn '/chat/k1?demo&speed=300'
+	$dk = StandIn '/chat/k1?demo&speed=120'
 	Mark 'desktop before: find the message box by tabbing'
 	foreach ($i in 1..30) {
 		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
@@ -250,14 +253,13 @@ if ($Only -eq 'demo') {
 	}
 	Act 'desktop before: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
 	Mark 'desktop before: hunt for the reply, heading by heading'
-	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
-	foreach ($i in 1..15) { JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
+	Hunt
 	Stop-Process -Id $dk.Id
 	Mark 'desktop after'
-	$dk = StandIn '/new?demo&speed=300'
+	$dk = StandIn '/new?demo&speed=120'
 	Act 'desktop: message box' { JScript 'jdKeyMessage' } 3
 	Act 'desktop: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
-	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest' } 14
+	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest'; Replied } 5
 	Act 'desktop: read it all' { JScript 'SayAll' } 42
 	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 4
 	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
