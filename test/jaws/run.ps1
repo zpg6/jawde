@@ -42,6 +42,16 @@ Script jdTestRate ()
 	jdTestWrite ("C:\\jaws-rate.txt", "rate " + IntToString (r) + " to " + IntToString (GetVoiceRate (VCTX_PCCURSOR)) + ", messages " + IntToString (m) + " to " + IntToString (GetVoiceRate (VCTX_MESSAGE)) + ", range " + IntToString (lo) + " to " + IntToString (hi))
 EndScript
 
+; What picking the first chat in the Chats list does, without JAWS's dialog.
+Script jdTestPick ()
+	var string names, string idx
+	gjdPath = "/chat/"
+	gjdTitle = "Chats"
+	if jdItems (names, idx) then
+		jdOpen (idx, 1)
+	EndIf
+EndScript
+
 ; Ready: the message box is reachable (UIA leaves out what a pop-up hides) and Claude isn't replying.
 Script jdTestReady ()
 	var string r = "0"
@@ -133,15 +143,14 @@ if ($Only -eq 'all') {
 	$claude = Claude '/chat/c1?speed=600'
 	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Start-Sleep 1; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
 	Desk 'new-chat' { $jaws.RunScript('jdKeyNewChat') | Out-Null; Start-Sleep 3 }
-	# From the new chat, pick the first chat in JAWS's list and land on its latest reply.
-	# JAWS's list dialog holds the script call until it closes, so Enter comes from another process.
-	Desk 'chats-pick' {
-		$pick = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$PSScriptRoot\pick.ps1", 'Chats' -RedirectStandardOutput C:\pick.log
-		$jaws.RunScript('jdKeyChats') | Out-Null
-		$pick.WaitForExit(40000) | Out-Null; "picked: $($pick.ExitCode -eq 0)"; Get-Content C:\pick.log; Start-Sleep 6
-	}
+	# From the new chat, open the first chat as if picked from JAWS's list (the list itself is JAWS's own
+	# dialog, shown in the Chats step) and land on its latest reply.
+	Desk 'chats-pick' { $jaws.RunScript('jdTestPick') | Out-Null; Start-Sleep 8 }
 	Stop-Process -Id $claude.Id
 
+	# What JAWS must have said at each desktop step.
+	$heard = @{ 'conversation' = 'Claude responded'; 'no-reply' = 'Your last message has no reply'; 'stop-while-replying' = 'stopped'; 'new-chat' = 'Write your prompt to Claude'; 'chats-pick' = 'Claude responded'; 'messages' = 'You said' }
+	foreach ($s in $heard.Keys) { if ((Get-Content "$Out\desktop-$s.txt" -Raw) -notmatch $heard[$s]) { throw "JAWS didn't say /$($heard[$s])/ in desktop-$s" } }
 	# 2. The same scripts on a frozen copy of real claude.ai markup.
 	$claude = Claude '/chat/live'
 	foreach ($k in 'Latest', 'Message') { Desk "live-$k" { $jaws.RunScript("jdKey$k") | Out-Null } }

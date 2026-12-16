@@ -154,8 +154,11 @@ Void Function jdLand ()
 EndFunction
 
 ; Chats or projects: the links the page has for them, in a JAWS list.
-Void Function jdList ()
-	var string all, string names, string idx, string item, int i, int at, int pick
+; The page's links to chats or projects (gjdPath): their names, and their indexes among all links.
+Int Function jdItems (string ByRef names, string ByRef idx)
+	var string all, string item, int i, int at
+	names = ""
+	idx = ""
 	all = GetListOfTagsWithAttribute ("A", "href", True, jdD, GetFocus (), True)
 	for i = 1 to StringSegmentCount (all, jdD)
 		; Each item is the link's address, a colon, then its text; she hears only the text.
@@ -167,7 +170,26 @@ Void Function jdList ()
 			idx = idx + jdD + IntToString (i)
 		EndIf
 	EndFor
-	if names == "" then
+	names = stringChopLeft (names, 1)
+	idx = stringChopLeft (idx, 1)
+	return names != ""
+EndFunction
+
+; Opens the picked item; a chat lands on its latest reply.
+Void Function jdOpen (string idx, int pick)
+	Pause ()
+	if MoveToTagWithAttributeByIndex (StringToInt (StringSegment (idx, jdD, pick)), "A", "href", True) then
+		EnterKey ()
+		if gjdPath == "/chat/" then
+			gjdTicks = 0
+			gjdWaitID = ScheduleFunction ("jdLand", 10)
+		EndIf
+	EndIf
+EndFunction
+
+Void Function jdList ()
+	var string names, string idx, int pick
+	if !jdItems (names, idx) then
 		; None on this page: open claude.ai's own page for them and look again.
 		if gjdRetried || !jdPress (gjdTitle, UIA_HyperlinkControlTypeId) then
 			SayMessage (OT_ERROR, "No " + gjdTitle + " found.")
@@ -177,17 +199,9 @@ Void Function jdList ()
 		ScheduleFunction ("jdList", 15)
 		return
 	EndIf
-	pick = DlgSelectItemInList (stringChopLeft (names, 1), gjdTitle, False, 1)
-	if !pick then
-		return
-	EndIf
-	Pause ()
-	if MoveToTagWithAttributeByIndex (StringToInt (StringSegment (stringChopLeft (idx, 1), jdD, pick)), "A", "href", True) then
-		EnterKey ()
-		if gjdPath == "/chat/" then
-			gjdTicks = 0
-			gjdWaitID = ScheduleFunction ("jdLand", 10)
-		EndIf
+	pick = DlgSelectItemInList (names, gjdTitle, False, 1)
+	if pick then
+		jdOpen (idx, pick)
 	EndIf
 EndFunction
 
