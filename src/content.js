@@ -390,6 +390,29 @@
   const root = h('div', { id: 'jawde-root' }, live, strip);
   document.body.append(root, dialog);
 
+  // The strip sits in the widest empty stretch of claude.ai's header, clear of the title and buttons,
+  // or just under the header when there is no room.
+  function fitStrip() {
+    strip.style.visibility = 'hidden';
+    let best = [0, 0];
+    for (let x = 0, start = null; x <= innerWidth; x += 8) {
+      const el = x < innerWidth && document.elementFromPoint(x, 22);
+      const taken = !el || !!el.closest('button, a, input, h1, h2, [role="button"], nav, aside');
+      if (!taken && start === null) start = x;
+      if ((taken || x >= innerWidth) && start !== null) {
+        if (x - start > best[1] - best[0]) best = [start, x];
+        start = null;
+      }
+    }
+    strip.style.visibility = '';
+    const room = best[1] - best[0] - 24;
+    const fits = room >= 280 && innerWidth > 760;
+    strip.classList.toggle('jawde-below', !fits);
+    strip.style.left = fits ? `${(best[0] + best[1]) / 2}px` : '';
+    strip.style.width = fits ? `${Math.min(576, room)}px` : '';
+  }
+  addEventListener('resize', () => { clearTimeout(fitStrip.t); fitStrip.t = setTimeout(fitStrip, 200); });
+
   // ---------- watching ----------
   let episode = null; // one reply, from Claude starting to finishing
   let finishing = 0;
@@ -422,6 +445,7 @@
     if (location.pathname !== lastPath) {
       const from = lastPath;
       lastPath = location.pathname;
+      setTimeout(fitStrip, 1000);
       // Sending from a new chat or a project opens the conversation at its own address: same chat.
       // The address can change before any tick has seen Claude start, so ask busy() too.
       const sameChat = (episode || now || sendPending()) && !from.startsWith('/chat/') && lastPath.startsWith('/chat/');
@@ -484,7 +508,9 @@
     pending = setTimeout(tick, 250);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-is-streaming', 'aria-label', 'aria-hidden'], characterData: true });
   // Long silent thinking makes no page changes, but "Still working" must still come.
-  setInterval(() => pending || tick(), 5000);
+  // The sidebar can open or close without a resize, so the strip is refitted now and then too.
+  setInterval(() => { if (!pending) tick(); fitStrip(); }, 5000);
+  setTimeout(fitStrip, 1000);
   tick();
 
   // Said once the page settles, unless she is already busy with something.

@@ -10,11 +10,11 @@
 
 /* One accent ties the helper's strip to the message JAWS was sent to.
    claude.ai's own accent is clay orange, so this is violet. */
-#jawde-root { --jawde-a: #6d28d9; --jawde-bg: #fff; --jawde-fg: #1a1a1a; --jawde-mut: #57534e; }
+#jawde-root, #jawde-dialog { --jawde-a: #6d28d9; --jawde-bg: #fff; --jawde-fg: #1a1a1a; --jawde-mut: #57534e; --jawde-link: #1d4ed8; --jawde-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (prefers-color-scheme: dark) {
-  #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5f5f4; --jawde-mut: #c7c2bc; }
+  #jawde-root, #jawde-dialog { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5f5f4; --jawde-mut: #c7c2bc; --jawde-link: #93c5fd; }
 }
-html.dark #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5f5f4; --jawde-mut: #c7c2bc; }
+html.dark :is(#jawde-root, #jawde-dialog) { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5f5f4; --jawde-mut: #c7c2bc; --jawde-link: #93c5fd; }
 
 /* A mid violet reads on both of claude.ai's themes, whatever the OS theme is. */
 .jawde-current {
@@ -47,7 +47,7 @@ html.dark #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5
 }
 #jawde-strip b { font-size: 12px; letter-spacing: 0.04em; color: var(--jawde-a); }
 #jawde-strip .jawde-line { min-width: 0; }
-#jawde-strip .jawde-key { display: block; font: 600 12px ui-monospace, monospace; color: var(--jawde-mut); }
+#jawde-strip .jawde-key { display: block; font: 600 12px var(--jawde-mono); color: var(--jawde-mut); }
 #jawde-strip .jawde-key:empty { display: none; }
 #jawde-strip .jawde-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #jawde-strip button {
@@ -61,9 +61,10 @@ html.dark #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5
 }
 #jawde-strip .jawde-legend { display: none; grid-column: 1 / -1; margin: 4px 0 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--jawde-a); }
 #jawde-strip.jawde-open .jawde-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
-#jawde-strip kbd { display: inline-block; min-width: 7em; font: 12px ui-monospace, monospace; color: var(--jawde-mut); }
+#jawde-strip kbd { display: inline-block; min-width: 7em; font: 12px var(--jawde-mono); color: var(--jawde-mut); }
 
-/* 200 to 400 % zoom: claude.ai drops its sidebar, so the strip spans the width under the header. */
+/* No room in the header, or 200 to 400 % zoom: the strip spans the page just under the header. */
+#jawde-strip.jawde-below { top: 52px; left: 8px; right: 8px; translate: none; width: auto; max-width: 48rem; margin-inline: auto; }
 @media (max-width: 760px) {
   #jawde-strip { top: 52px; left: 8px; right: 8px; translate: none; width: auto; }
   #jawde-strip.jawde-open .jawde-legend { grid-template-columns: 1fr; }
@@ -74,9 +75,9 @@ html.dark #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5
   max-height: 80vh;
   padding: 16px 20px;
   font: 15px/1.45 system-ui, sans-serif;
-  color: #111;
-  background: #fff;
-  border: 2px solid #6d28d9;
+  color: var(--jawde-fg);
+  background: var(--jawde-bg);
+  border: 2px solid var(--jawde-a);
   border-radius: 10px;
 }
 #jawde-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
@@ -84,11 +85,11 @@ html.dark #jawde-root { --jawde-a: #c4b5fd; --jawde-bg: #262624; --jawde-fg: #f5
 #jawde-dialog h2 { margin: 14px 0 4px; font-size: 16px; }
 #jawde-dialog ul { margin: 4px 0 12px; padding-left: 20px; }
 #jawde-dialog li { margin: 3px 0; }
-#jawde-dialog a { color: #1d4ed8; }
-#jawde-dialog .jawde-note { color: #555; }
-#jawde-dialog input[type="search"] { font: inherit; padding: 3px 6px; margin: 0 0 8px; border: 1px solid #888; border-radius: 4px; }
-#jawde-dialog button { font: inherit; color: #111; background: #fff; border: 1px solid #6d28d9; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
-#jawde-dialog :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 1px; }
+#jawde-dialog a { color: var(--jawde-link); }
+#jawde-dialog .jawde-note { display: inline-block; color: var(--jawde-mut); text-decoration: none; }
+#jawde-dialog input[type="search"] { font: inherit; color: inherit; background: transparent; padding: 3px 6px; margin: 0 0 8px; border: 1px solid var(--jawde-mut); border-radius: 4px; }
+#jawde-dialog button { font: inherit; color: var(--jawde-fg); background: var(--jawde-bg); border: 1px solid var(--jawde-a); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+#jawde-dialog :focus-visible { outline: 3px solid var(--jawde-link); outline-offset: 1px; }
 
 @media (forced-colors: active) {
   #jawde-strip, #jawde-dialog { border-color: Highlight; box-shadow: none; }

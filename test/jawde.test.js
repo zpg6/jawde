@@ -463,6 +463,34 @@ test('claude.ai announcing the end 2 s late is not doubled by "Reply ready"', as
   await page.close();
 });
 
+test('the helper strip sits in the header\'s empty stretch, clear of the title and buttons, or under the header', async () => {
+  const page = await open('/chat/c1');
+  await page.setViewportSize({ width: 1300, height: 800 });
+  const overlaps = () => page.evaluate(() => {
+    const s = document.getElementById('jawde-strip').getBoundingClientRect();
+    return [...document.querySelectorAll('#hdr-title, #hdr-share')].filter((e) => {
+      const b = e.getBoundingClientRect();
+      return b.left < s.right && s.left < b.right && b.top < s.bottom && s.top < b.bottom;
+    }).map((e) => e.id);
+  });
+  // A header like claude.ai's: a long title on the left, Share on the right.
+  await page.evaluate(() => {
+    const bar = Object.assign(document.createElement('div'), { style: 'position:fixed;top:0;left:240px;right:0;height:44px;background:#eee' });
+    bar.innerHTML = '<h2 id="hdr-title" style="position:absolute;left:10px;top:8px;margin:0;width:420px">A long chat title here</h2><button id="hdr-share" style="position:absolute;right:20px;top:8px">Share</button>';
+    document.body.prepend(bar);
+    dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(500);
+  assert.deepEqual(await overlaps(), []);
+  assert.equal(await page.$eval('#jawde-strip', (e) => e.classList.contains('jawde-below')), false, 'there is room in the header');
+  // No room left between them: the strip moves under the header.
+  await page.evaluate(() => { document.getElementById('hdr-title').style.width = '860px'; dispatchEvent(new Event('resize')); });
+  await page.waitForTimeout(500);
+  assert.deepEqual(await overlaps(), []);
+  assert.equal(await page.$eval('#jawde-strip', (e) => e.classList.contains('jawde-below')), true);
+  await page.close();
+});
+
 test('help lists the eight keys and the JAWS reading tips', async () => {
   const page = await open('/new');
   await keys(page, 'H');
