@@ -32,11 +32,11 @@ EndScript
 
 ; The demo's voice: 13% faster than JAWS's default, as JAWS users set it. Saved, so it holds in every app.
 Script jdTestRate ()
-	var int r = GetVoiceRate (VTX_PCCURSOR), int m = GetVoiceRate (VTX_MESSAGE), int lo, int hi
+	var int r = GetVoiceRate (VCTX_PCCURSOR), int m = GetVoiceRate (VCTX_MESSAGE), int lo, int hi
 	GetSynthRateRange (lo, hi)
-	SetVoiceRate (VTX_PCCURSOR, r * 113 / 100, True)
-	SetVoiceRate (VTX_MESSAGE, m * 113 / 100, True)
-	jdTestWrite ("C:\\jaws-rate.txt", "rate " + IntToString (r) + " to " + IntToString (GetVoiceRate (VTX_PCCURSOR)) + ", messages " + IntToString (m) + " to " + IntToString (GetVoiceRate (VTX_MESSAGE)) + ", range " + IntToString (lo) + " to " + IntToString (hi))
+	SetVoiceRate (VCTX_PCCURSOR, r * 113 / 100, True)
+	SetVoiceRate (VCTX_MESSAGE, m * 113 / 100, True)
+	jdTestWrite ("C:\\jaws-rate.txt", "rate " + IntToString (r) + " to " + IntToString (GetVoiceRate (VCTX_PCCURSOR)) + ", messages " + IntToString (m) + " to " + IntToString (GetVoiceRate (VCTX_MESSAGE)) + ", range " + IntToString (lo) + " to " + IntToString (hi))
 EndScript
 
 ; Ready: the message box is reachable (UIA leaves out what a pop-up hides) and Claude isn't replying.
@@ -120,6 +120,10 @@ if ($Only -eq 'all') {
 	}
 	Stop-Process -Id $claude.Id
 
+	# A message that gets no reply: L lands on her own message and says so.
+	Stop-Process -Id $claude.Id
+	$claude = Claude '/chat/c1?fail'
+	Desk 'no-reply' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Is this working?{ENTER}'; Start-Sleep 2; $jaws.RunScript('jdKeyLatest') | Out-Null; Start-Sleep 14 }
 	# Stop during a reply that streams slowly.
 	$claude = Claude '/chat/c1?speed=600'
 	Desk 'stop-while-replying' { $jaws.RunScript('jdKeyMessage') | Out-Null; Key 'Tell me a long story.{ENTER}'; Start-Sleep 1; $jaws.RunScript('jdKeyStop') | Out-Null; Start-Sleep 4 }
@@ -140,6 +144,9 @@ if ($Only -eq 'all') {
 # The demo video: real JAWS and its own voice, recorded off the virtual sound card, with the screen.
 if ($Only -eq 'demo') {
 	New-Item -ItemType Directory -Force C:\demo | Out-Null
+	# Full HD if the runner's display allows it.
+	try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "resolution unchanged: $_" }
+	"screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 	# A faster voice first, through the Claude scripts' context.
 	$claude = Claude '/chat/c1'
 	$jaws.RunScript('jdTestRate') | Out-Null; Start-Sleep 1
@@ -149,13 +156,15 @@ if ($Only -eq 'demo') {
 	$cr = Start-Process $Chrome -PassThru -ArgumentList "--user-data-dir=C:\cr", '--no-first-run', '--start-maximized', '--remote-debugging-port=9222', 'about:blank'
 	Start-Sleep 6
 	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
-	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 15 -draw_mouse 0 -i desktop -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p C:\demo\screen.mkv')
+	# Where the action is, five times a second, for the auto-zoom.
+	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9222'
+	$psi = [Diagnostics.ProcessStartInfo]::new('ffmpeg', '-y -f gdigrab -framerate 30 -draw_mouse 0 -i desktop -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p C:\demo\screen.mkv')
 	$psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
 	$vidStart = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 	$vid = [Diagnostics.Process]::Start($psi)
 	# Where each part starts in the video, for editing.
 	function Mark($what) { "$((([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - $vidStart) / 1000).ToString('0.0')) $what" | Add-Content C:\demo\marks.txt; "mark: $what" }
-	function Act($what, [scriptblock]$act, $wait) { Close-Popups; "demo: $what"; & $act; Start-Sleep $wait }
+	function Act($what, [scriptblock]$act, $wait) { Close-Popups; Mark $what; & $act; Start-Sleep $wait }
 	function PK($k) { node test/jaws/cdp.mjs keys $k | Out-Null }
 	function JScript($name) { "  $name ran: $($jaws.RunScript($name))" }
 	Start-Sleep 2
@@ -195,17 +204,57 @@ if ($Only -eq 'demo') {
 	Act 'open one' { PK Enter } 8
 	Act 'help' { PK H } 12
 	Act 'close help' { PK Escape } 4
+
+	# DESKTOP: the stand-in Claude.exe with JAWDE's JAWS scripts. It is our own Electron app, so its
+	# DevTools port can feed the tracker; JAWS ignores keys a program types, so its keys run through JAWS's API.
+	Stop-Process -Id $trk.Id; Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+	$env:CDP_PORT = '9223'
+	function StandIn($path) {
+		$env:STANDIN_URL = "http://127.0.0.1:8123$path"
+		$p = Start-Process 'C:\Claude\Claude.exe' -PassThru -ArgumentList '--remote-debugging-port=9223'
+		Start-Sleep 7; $p.Refresh(); Ready $p $deskOk "Claude.exe $path"; $p
+	}
+	$trk = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'test/jaws/track.mjs', 'C:\demo\track.jsonl', '9223'
+	Mark 'desktop before'
+	$dk = StandIn '/chat/k1?demo&speed=300'
+	Mark 'desktop before: find the message box by tabbing'
+	foreach ($i in 1..30) {
+		if ((node test/jaws/cdp.mjs "document.activeElement.dataset.testid || ''") -eq '"chat-input"') { break }
+		Close-Popups; [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep 1.3
+	}
+	Act 'desktop before: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 12
+	Mark 'desktop before: hunt for the reply, heading by heading'
+	"  forms mode off: $($jaws.RunFunction('TurnOffFormsMode'))"
+	foreach ($i in 1..15) { Close-Popups; JScript 'MoveToNextHeading'; Start-Sleep 1.8 }
+	Act 'desktop before: read it' { JScript 'SayAll' } 10
+	Act 'desktop before: stop' { $jaws.StopSpeech() | Out-Null } 2
+	Stop-Process -Id $dk.Id
+	Mark 'desktop after'
+	$dk = StandIn '/new?demo&speed=300'
+	Act 'desktop: message box' { JScript 'jdKeyMessage' } 3
+	Act 'desktop: ask' { node test/jaws/cdp.mjs type 'What is an easy dinner with potatoes and leeks?' | Out-Null } 1
+	Act 'desktop: wait for the reply' { JScript 'jdKeyLatest' } 14
+	Act 'desktop: read it all' { JScript 'SayAll' } 25
+	Act 'desktop: stop reading' { $jaws.StopSpeech() | Out-Null } 2
+	Act 'desktop: previous message' { JScript 'jdPriorMessage' } 4
+	Act 'desktop: next message' { JScript 'jdNextMessage' } 4
+	Stop-Process -Id $trk.Id
 	Mark 'end'
 	$vid.StandardInput.Write('q'); $vid.WaitForExit(30000) | Out-Null
 	Stop-Process -Id $aud.Id
 	# Line the sound up with the picture by their start times, then put them together.
-	$a = Get-Content C:\demo\jaws.raw.json -Raw | ConvertFrom-Json
-	$skip = [math]::Max(0, ($vidStart - $a.start) / 1000)
-	"audio: $($a.rate) Hz, $($a.bits)-bit, $($a.ch) channels; skipping $skip s to match the video"
-	ffmpeg -y -v error -i C:\demo\screen.mkv -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -ss $skip -i C:\demo\jaws.raw -c:v copy -c:a aac -b:a 128k -shortest C:\demo\jawde-demo-raw.mp4
-	ffmpeg -y -v error -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -i C:\demo\jaws.raw C:\demo\jaws.wav
+	if (Test-Path C:\demo\jaws.raw.json) {
+		$a = Get-Content C:\demo\jaws.raw.json -Raw | ConvertFrom-Json
+		$skip = [math]::Max(0, ($vidStart - $a.start) / 1000)
+		"audio: $($a.rate) Hz, $($a.bits)-bit, $($a.ch) channels; skipping $skip s to match the video"
+		ffmpeg -y -v error -i C:\demo\screen.mkv -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -ss $skip -i C:\demo\jaws.raw -c:v copy -c:a aac -b:a 128k -shortest C:\demo\jawde-demo-raw.mp4
+		ffmpeg -y -v error -f "s$($a.bits)le" -ar $a.rate -ac $a.ch -i C:\demo\jaws.raw C:\demo\jaws.wav
+	} else { 'no audio arrived from Scream; keeping the screen recording alone' }
+	"video start (epoch ms): $vidStart" | Add-Content C:\demo\marks.txt
 	Get-Content C:\demo\marks.txt
-	Get-ChildItem C:\demo | Select-Object Name, Length
+	# Into the workspace: the artifact upload can't mix drives (the workspace is on D:).
+	Copy-Item C:\demo "$PWD\demo" -Recurse -Force
+	Get-ChildItem "$PWD\demo" | Select-Object Name, Length
 	return
 }
 

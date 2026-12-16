@@ -7,8 +7,9 @@
 //   node test/jaws/cdp.mjs "<expression>"  print the expression's value
 import { readFileSync } from 'node:fs';
 
-const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
-const page = pages.find((p) => p.type === 'page' && (process.argv[2] === 'open' || p.url.includes('127.0.0.1:8123')));
+// CDP_PORT picks the browser: 9222 is Chromium; the demo's stand-in Claude.exe listens on 9223.
+const pages = await (await fetch(`http://127.0.0.1:${process.env.CDP_PORT || 9222}/json`)).json();
+const page = pages.find((p) => p.type === 'page' && (process.argv[2] === 'open' || process.argv[2] === 'go' || p.url.includes('127.0.0.1:8123')));
 if (!page) { console.log(`no claude.ai page; open: ${pages.map((p) => `${p.type} ${p.url}`).join(', ')}`); process.exit(0); }
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 let id = 0;
@@ -39,7 +40,7 @@ ws.onopen = async () => {
     console.log(`pressed ${k in PLAIN ? '' : 'Alt+Shift+'}${k}`);
   } else if (arg === 'type') {
     // A letter at a time, at a typing pace, so it looks like typing on video.
-    for (const ch of process.argv[3]) { await call('Input.insertText', { text: ch }); await new Promise((r) => setTimeout(r, 70)); }
+    for (const ch of process.argv[3]) { await call('Input.insertText', { text: ch }); await new Promise((r) => setTimeout(r, ch === ' ' ? 120 + Math.random() * 80 : 45 + Math.random() * 70)); }
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
     await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter });
     await call('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });

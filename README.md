@@ -38,6 +38,8 @@ In the chats or projects list, arrow to one and press Enter. Shift+Tab reaches a
 
 - Every message starts with a level 2 heading, "You said" or "Claude responded", so 2 and Shift+2 step through the chat, and Insert+F6 lists them. Headings inside a reply start at level 3.
 - If a key does nothing, JAWS may be using it: press Insert+3 (Caps Lock+3 on a laptop), then the key.
+- To copy a reply: Alt+Shift+L, then B until JAWS says Copy, then Enter. ("Copy to clipboard" copies only a code block.)
+- To attach a file: Alt+Shift+M, Tab to "Add files, connectors, and more", Enter, then Enter on "Upload or add files".
 - The first time you dictate, Chrome asks for the microphone. Alt+Shift+A takes you to that question. Without claude.ai dictation, Windows+H dictates.
 
 ## For the helper

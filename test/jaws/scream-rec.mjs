@@ -1,4 +1,5 @@
-// Records what JAWS says out of the Scream virtual sound card (sent to 127.0.0.1:4010) as raw PCM.
+// Records what JAWS says out of the Scream virtual sound card as raw PCM: sent to 127.0.0.1:4010, or to
+// Scream's default multicast group 239.255.77.77:4010 if the driver didn't take the unicast setting.
 // Silent gaps, when Scream sends nothing, are filled so the sound stays in time with the screen.
 // node test/jaws/scream-rec.mjs <out.raw>   writes <out.raw>.json: { rate, ch, bits, start } (start: epoch ms)
 import dgram from 'node:dgram';
@@ -18,4 +19,4 @@ dgram.createSocket('udp4').on('message', (m) => {
   if (due - frames > fmt.rate / 20) { writeSync(fd, Buffer.alloc((due - frames) * size)); frames = due; }
   writeSync(fd, m, 5);
   frames += (m.length - 5) / size;
-}).bind(4010);
+}).bind(4010, function () { try { this.addMembership('239.255.77.77'); } catch {} });

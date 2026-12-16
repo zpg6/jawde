@@ -10,7 +10,7 @@ Const
 	jdMaxMoves = 300,
 	jdReplyHead = "Claude responded",
 	jdD = "\7",
-	jdHelpText = "JAWDE keys, all Alt Shift plus a letter.\nM: message box. Type or dictate, then Enter sends.\nL: Claude's latest reply. While Claude is replying it says Waiting, and takes you there when the reply is done.\nD: start or stop dictation, in the message box.\nX: stop Claude.\nN: new chat.\nC: chats in the sidebar. Enter opens one at its latest reply.\nP: projects.\nH: these keys.\n2 and Shift+2 move between messages.\nEscape closes this."
+	jdHelpText = "JAWDE keys, all Alt Shift plus a letter.\nM: message box. Type or dictate, then Enter sends.\nL: Claude's latest reply. While Claude is replying it says Waiting, and takes you there when the reply is done.\nD: start or stop dictation, in the message box.\nX: stop Claude.\nN: new chat.\nC: chats in the sidebar. Enter opens one at its latest reply.\nP: projects.\nH: these keys.\n2 and Shift+2 move between messages.\nTo copy a reply: Alt Shift L, then B until JAWS says Copy, then Enter.\nTo attach a file: Alt Shift M, Tab to Add files, connectors, and more, Enter, then Enter on Upload or add files.\nEscape closes this."
 
 Globals
 	object gjdUIA,
@@ -108,12 +108,16 @@ Int Function jdGoToLatest ()
 	if !MoveToHeading (S_BOTTOM, 0) then
 		return False
 	EndIf
-	while !StringStartsWith (GetCurrentHeading (), jdReplyHead)
+	; The newest message heading: Claude's reply, or her own message when it got no reply.
+	while !StringStartsWith (GetCurrentHeading (), jdReplyHead) && !StringStartsWith (GetCurrentHeading (), "You said")
 		n = n + 1
 		if n > jdMaxMoves || !MoveToHeading (S_PRIOR, 0) then
 			return False
 		EndIf
 	EndWhile
+	if StringStartsWith (GetCurrentHeading (), "You said") then
+		SayMessage (OT_STATUS, "Your last message has no reply.")
+	EndIf
 	SayLine ()
 	return True
 EndFunction

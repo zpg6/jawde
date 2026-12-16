@@ -32,7 +32,8 @@
      error (the reply ends in an error), nomic (no microphone permission yet), dictoff (dictation unavailable),
      enterline (her setting: Enter adds a new line, Ctrl+Enter sends),
      promo (an announcement dialog open on load, holding focus, the page behind it hidden; Escape closes it),
-     demo (for the demo video: a clean neutral look, and written replies to a cooking question and its follow-up). -->
+     demo (for the demo video: a clean neutral look, and written replies to a cooking question and its follow-up),
+     fail (a message gets no reply; claude.ai's status says it stopped with an error). -->
 <nav aria-label="Sidebar">
   <a href="/new" data-testid="new-chat-trigger">New chat</a>
   <a href="/projects">Projects</a>
@@ -196,6 +197,7 @@
     words('<p>To make it vegan, use olive oil instead of butter and vegetable broth. A splash of oat milk at the end keeps it creamy.</p>'),
   ];
   let asked = 0;
+  if (flag('demo')) header.setAttribute('role', 'heading'); // the chat's title, a heading as on claude.ai
   if (flag('demo')) document.head.append(el(`<style>
     body { background: #f7f6f3; color: #222; font: 16px/1.5 system-ui, sans-serif; }
     nav { width: 200px; background: #efede8; border: 0; padding: 16px; } nav a { display: block; padding: 4px 0; color: #333; text-decoration: none; }
@@ -226,6 +228,12 @@
     if (startsChat && !flag('latenav')) go();
     if (flag('earlynav')) setTimeout(start, 600); else start();
     function start() {
+    if (flag('fail')) {
+      turns.push({ user: true, text });
+      renderFeed();
+      setTimeout(() => { status.textContent = 'Claude’s response stopped with an error'; }, 400);
+      return;
+    }
     turns.push({ user: true, text, fresh: true }, { user: false, text: '', fresh: true });
     streaming = { i: turns.length - 1 };
     if (!pageBox.querySelector('[role="feed"]')) pageBox.replaceChildren(el('<div data-testid="transcript-list" role="feed" aria-label="Chat messages" style="position:relative"></div>'));

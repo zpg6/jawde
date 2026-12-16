@@ -208,6 +208,25 @@ test('after Alt+Shift+L, a redraw never makes JAWDE move her again: she may alre
   await page.close();
 });
 
+test('a message that got no reply: Alt+Shift+L says so and puts her on her own message, not an older answer', async () => {
+  const page = await open('/chat/c1?fail');
+  await keys(page, 'M');
+  await page.keyboard.type('Is this working?');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  await keys(page, 'L');
+  await heard(page, /^Waiting\.$/);
+  // Nothing comes: once the send is over, the wait ends where it happened.
+  await heard(page, /^Your last message has no reply\.$/, 14000);
+  let f = await focused(page);
+  assert.deepEqual([f.pos, /^You said: Is this working/.test(f.text)], ['5', true]);
+  await keys(page, 'M');
+  await keys(page, 'L');
+  f = await focused(page);
+  assert.equal(f.pos, '5', 'pressed again later, the same');
+  await page.close();
+});
+
 test('Enter sends; JAWDE stays quiet when claude.ai announces itself, and never moves her', async () => {
   const page = await open('/new');
   await ask(page, 'Hello Claude');
@@ -500,6 +519,21 @@ test('the helper strip sits in the header\'s empty stretch, clear of the title a
   await page.waitForTimeout(500);
   assert.deepEqual(await overlaps(), []);
   assert.equal(await page.$eval('#jawde-strip', (e) => e.classList.contains('jawde-below')), true);
+  await page.close();
+});
+
+test('the strip keeps clear of a chat title marked as a heading', async () => {
+  const page = await open('/chat/k1?demo');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.evaluate(() => dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(500);
+  const hit = await page.evaluate(() => {
+    const s = document.getElementById('jawde-strip').getBoundingClientRect();
+    const r = document.createRange(); r.selectNodeContents(document.querySelector('[data-testid="page-header"]'));
+    const t = r.getBoundingClientRect();
+    return t.left < s.right && s.left < t.right && t.top < s.bottom && s.top < t.bottom;
+  });
+  assert.equal(hit, false);
   await page.close();
 });
 

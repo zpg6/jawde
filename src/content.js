@@ -137,16 +137,20 @@
     await lastRowMounted();
     if (stamp !== acts) return;
     const all = units();
-    const u = all.findLast((x) => x.reply);
+    // Her own message is the newest and Claude isn't on it: it got no reply. She lands on it, where
+    // claude.ai says why and offers Retry, never on an older answer that would sound like the new one.
+    const failed = !!all.length && !all.at(-1).reply && !busy();
+    const u = failed ? all.at(-1) : all.findLast((x) => x.reply);
     if (!u) return say('No reply yet.');
     const t = target(u, all);
     // A preview in the heading would be read twice, once on the heading and again in the reply.
-    if (t.matches(SEL.heading) && t.textContent.trim().split(/\s+/).length > 6) t.setAttribute('aria-label', 'Claude responded');
+    if (!failed && t.matches(SEL.heading) && t.textContent.trim().split(/\s+/).length > 6) t.setAttribute('aria-label', 'Claude responded');
     marked?.classList.remove('jawde-current');
     (marked = u.el).classList.add('jawde-current');
     u.el.scrollIntoView({ block: 'start' });
     refocus(t);
-    said.textContent = 'On the latest reply.'; // for the helper; JAWS reads the heading itself
+    if (failed) say('Your last message has no reply.');
+    else said.textContent = 'On the latest reply.'; // for the helper; JAWS reads the heading itself
   }
 
   const pageTitle = () => find(SEL.title)?.innerText.split('\n')[0].trim()
@@ -160,7 +164,7 @@
       return `${pageTitle() || 'Chat'}${n ? `, ${n} message${n === 1 ? '' : 's'}` : ''}.`;
     }
     if (p.startsWith('/project/')) return `Project ${document.querySelector('main h1')?.textContent.trim() || pageTitle()}.`;
-    if (p.startsWith('/projects')) return 'Projects page.';
+    if (/^\/(cowork\/)?projects/.test(p)) return 'Projects page.';
     if (p.startsWith('/recents')) return 'Chats page.';
     return `${pageTitle() || 'Claude'}.`;
   }
@@ -305,7 +309,9 @@
       })),
     },
     projects: {
-      title: 'Projects', noun: 'project', page: '/projects', pageName: 'Projects page',
+      title: 'Projects', noun: 'project', pageName: 'Projects page',
+      // Wherever claude.ai's own sidebar says its Projects page is (it has moved before).
+      get page() { return document.querySelector('nav a[href$="/projects"]')?.getAttribute('href') || '/projects'; },
       load: async (o) => rows(await api(`/organizations/${o}/projects?include_harmony_projects=true&limit=100&order_by=latest_chat`))
         .filter((p) => !p.archived_at)
         .map((p) => ({ path: `/project/${p.uuid}`, name: p.name, note: ago(p.updated_at) })),
@@ -378,6 +384,8 @@
       h('ul', {},
         h('li', { textContent: 'After Alt Shift L, Down Arrow reads the reply line by line. Say All reads it all: Insert+Down Arrow, or Caps Lock+A on a laptop.' }),
         h('li', { textContent: 'Every message starts with a level 2 heading. 2 moves to the next message, Shift+2 to the one before. Insert+F6 lists them.' }),
+        h('li', { textContent: 'To copy a reply: Alt Shift L, then B until JAWS says Copy, then Enter. Copy to clipboard copies only a code block.' }),
+        h('li', { textContent: 'To attach a file: Alt Shift M, Tab to Add files, connectors, and more, Enter, then Enter on Upload or add files.' }),
         h('li', { textContent: 'Control stops speech. Escape closes this list.' }),
         h('li', { textContent: 'If a key does nothing, press Insert+3 (Caps Lock+3 on a laptop) and then the key.' }),
         h('li', { textContent: 'The first time you dictate, Chrome asks to use the microphone. Alt Shift A goes to that question.' })));
@@ -401,7 +409,7 @@
     let best = [0, 0];
     for (let x = 0, start = null; x <= innerWidth; x += 8) {
       const el = x < innerWidth && document.elementFromPoint(x, 22);
-      const taken = !el || !!el.closest('button, a, input, h1, h2, [role="button"], nav, aside');
+      const taken = !el || !!el.closest('button, a, input, h1, h2, [role="heading"], [role="button"], nav, aside');
       if (!taken && start === null) start = x;
       if ((taken || x >= innerWidth) && start !== null) {
         if (x - start > best[1] - best[0]) best = [start, x];
@@ -490,7 +498,8 @@
       setTimeout(() => { if (episode === ep && nativeAt.responding < ep.started - 1000) say('Replying.'); }, 1000);
     }
     // Armed, but nothing is coming: no reply running and none just sent.
-    if (armed && !episode && !now && !sendPending()) armed = false;
+    // Waiting, but nothing came: say so where it happened.
+    if (armed && !episode && !now && !sendPending()) { armed = false; goToLatest(); }
     if (!episode) return;
     if (now && Date.now() - Math.max(episode.nudged, nativeAt.any) > 30000) { episode.nudged = Date.now(); say('Still working.'); }
     if (!now && !finishing) finishing = setTimeout(finish, 700);
