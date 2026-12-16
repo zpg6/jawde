@@ -4,11 +4,27 @@ I wanted to teach my neighbor to use Claude. She's blind and uses JAWS. The desk
 
 JAWS reads the screen aloud and lets you use the computer from the keyboard. It's been around since 1989, and more people use it than any other screen reader.<sup>1</sup>
 
-JAWDE (JAWS + Claude) is a Chrome extension that adds eight keys to claude.ai, for writing, dictating, jumping to Claude's reply, stopping, starting a new chat, opening older chats and projects, and help. It never moves you unless you press one of its keys, and it doesn't talk over claude.ai. It only runs on claude.ai and doesn't send anything anywhere.
+JAWDE (JAWS + Claude) adds eight keys to Claude, for writing, dictating, jumping to Claude's reply, stopping, starting a new chat, opening older chats and projects, and help. In Chrome it's an extension for claude.ai. In the Claude desktop app it's a set of JAWS scripts with the same keys. It never moves you unless you press one of its keys, and it doesn't talk over Claude. It doesn't send anything anywhere.
 
-![Demo on claude.ai: Alt+Shift+M to the message box, Enter, Alt+Shift+L says "Waiting." and lands on Claude's reply, Say All reads it, Alt+Shift+C opens an older chat at its latest reply, Alt+Shift+H lists the keys. Captions show each key and what JAWS says.](docs/demo.gif)
+https://github.com/user-attachments/assets/15601b80-3426-492b-929e-dc1b7cdf5fc8
 
-Real claude.ai, test chats, simulated JAWS speech. [Transcript](docs/demo.md), [video with audio](docs/demo.mp4).
+JAWS 2027 on Windows, recorded as it ran, with JAWS's own voice: first plain JAWS at 3× speed with a clock showing the real time, then the same question with JAWDE, in Chrome and then in the desktop app. The desktop part runs JAWDE's JAWS scripts in a stand-in for Claude's app: the same page in its own window. JAWS also reads the title cards and says each key. [Watch it on GitHub Pages](https://zpg6.github.io/jawde/), or read [what's said, step by step](docs/demo.md).
+
+## Measured with JAWS
+
+Keys pressed, and words JAWS says on the way, to get somewhere in a chat. Chrome numbers; the desktop app takes the same keys. "Her way" is what most JAWS users do and what she did. "Expert" is the shortest way a practiced JAWS user knows.
+
+| To get to | Her way | Expert JAWS | JAWDE |
+| --- | --- | --- | --- |
+| Claude's latest reply, 10-message chat | 17 keys, 278 words (H from the top) | 2 keys, 38 words (Esc, Shift+H) | **1 key, 13 words** |
+| Claude's latest reply, 30-message chat | 37 keys, 808 words | 2 keys, 38 words | **1 key, 13 words** |
+| The message box, while reading a reply | over 40 keys, over 456 words (Tab, all the way around the page) | 2 keys, 7 words (E, Enter) | **1 key, 15 words** |
+| Dictation, from the message box | 3 keys, 31 words (Tab, Tab, Enter) | 4 keys, 21 words (Esc, B, B, Enter) | **1 key, 1 word** |
+| Projects, from the message box | 15 keys, 64 words (Ctrl+Home, Down, Enter) | 3 keys, 59 words (Insert+F7, P, Enter) | **1 key, 14 words** |
+
+An expert gets close: within two keys everywhere, and E then Enter says less than JAWDE does. What JAWDE changes is that one key is all she has to know, the same in Chrome and the desktop app, and Alt+Shift+L waits while Claude is still replying, where Shift+H lands on the reply before it.
+
+JAWS 2027 ran every key on a Windows machine, in chats of 4, 10 and 30 messages made from a copy of claude.ai's page. The counts come from what JAWS said. [All the numbers](docs/bench.md), Chrome and desktop app, and [how they're measured](test/jaws/bench.ps1).
 
 ## Keys
 
@@ -17,13 +33,15 @@ Every key is Alt+Shift plus a letter, and works both in the message box and whil
 | Keys | What it does |
 | --- | --- |
 | Alt+Shift+M | **Message box.** Type or dictate, then Enter sends. |
-| Alt+Shift+L | **Latest reply.** Takes you to the heading of Claude's newest reply. If Claude is still replying, you hear "Waiting." and land there when it's done. |
+| Alt+Shift+L | **Latest reply.** Takes you to the heading of Claude's newest reply. If Claude is still replying, you hear "Waiting." and land there when it's done. If your last message got no reply, you hear "Your last message has no reply." and land on it. |
 | Alt+Shift+D | **Dictate.** Starts or stops dictation. Moves you to the message box first. |
 | Alt+Shift+X | **Stop** Claude. |
 | Alt+Shift+N | **New chat.** |
 | Alt+Shift+C | **Chats.** Your recent chats. Enter opens one at its latest reply. |
 | Alt+Shift+P | **Projects.** Enter opens one. |
 | Alt+Shift+H | **Help.** These keys and the tips below. |
+
+Artifacts, model choice and settings work as Claude has them.
 
 ## A conversation
 
@@ -44,16 +62,14 @@ In the chats or projects list, arrow to one and press Enter. Shift+Tab reaches a
 
 ## For the helper
 
-The strip at the top shows the last JAWDE key pressed and what JAWDE said; **Keys** lists all eight. The violet outline marks the reply JAWS was taken to. JAWS can't see either, so they add nothing to what the JAWS user hears. Both work in dark mode, Windows High Contrast and at 400% zoom.
+In Chrome, the strip at the top shows the last JAWDE key pressed and what JAWDE said; **Keys** lists all eight. The violet outline marks the reply JAWS was taken to. JAWS can't see either, so they add nothing to what the JAWS user hears. Both work in dark mode, Windows High Contrast and at 400% zoom.
 
 ![JAWDE's chats list over a claude.ai chat: a filter box, then each chat with its age.](docs/chats-list.jpg)
 
+When claude.ai changes its page, the fix usually goes in the `SEL` table at the top of [src/content.js](src/content.js).
+
 ## Install
 
-JAWDE isn't in the Chrome Web Store yet. **[Install steps](INSTALL.md)**, by keyboard with JAWS or for a sighted helper, take about five minutes. For the Claude desktop app, JAWDE is a set of JAWS scripts with the same keys: [install them](INSTALL.md#claude-desktop-app).
-
-## Status
-
-Tested on the live claude.ai in Chrome (December 2026). The desktop scripts are compiled and run by real JAWS 2027 on a Windows machine on each [JAWS run](.github/workflows/jaws.yml), which records what JAWS says. A first session with a JAWS user is next. File uploads, artifacts, model choice and settings are left as claude.ai has them. When claude.ai changes its page, the fix usually goes in the `SEL` table at the top of [src/content.js](src/content.js).
+[Install steps](INSTALL.md) for Chrome and the Claude desktop app, by keyboard with JAWS or for a sighted helper. About five minutes.
 
 <sup>1</sup> 55% of 1,780 screen reader users named JAWS their main one in [WebAIM's 2026 survey](https://webaim.org/projects/screenreadersurvey11/).
