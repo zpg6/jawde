@@ -111,6 +111,11 @@ const hudHtml = ([keys, act, says], top) => `<div class="hud${top ? ' top' : ''}
 // One finished part: a title card, or a stretch of the recording (sped up, or zoomed with the HUD).
 let n = 0;
 const parts = [];
+// Where each chapter starts in the finished video, for the table of contents beside it.
+const chapters = [], CHAPTER = { 'older chats': 'Chats and help' };
+let clock = 0;
+const add = (f) => { parts.push(f); clock += +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]); };
+const chapter = (title, at = clock) => chapters.push({ title, at: `${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')}` });
 // A card plays its narration; several ids play one after another, half a second apart.
 async function card(id, title, sub, tag, secs) {
   const png = `${out}/parts/card${n}.png`, cs = [].concat(id).map((k) => clips[k]).filter(Boolean);
@@ -124,7 +129,7 @@ async function card(id, title, sub, tag, secs) {
   const f = `${out}/parts/${String(n++).padStart(2, '0')}.mp4`;
   ff('-loop', '1', '-t', String(secs), '-i', png, ...(c ? ['-i', c.f] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
     '-vf', `fps=${FPS},format=yuv420p,fade=in:st=0:d=0.3,fade=out:st=${secs - 0.3}:d=0.3`, '-af', `${A},adelay=300:all=1,apad`, '-t', String(secs), '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', f);
-  parts.push(f);
+  add(f);
 }
 // A clock, top right, from the start of each part, so a hold never hides how long things really took: it
 // reads the source's own time and stops while a hold is frozen.
@@ -146,6 +151,7 @@ async function zoomed(t0, t1) {
     const fr = Math.round((m.t - t0) * FPS), h = c ? Math.round((c.d + 0.3) * FPS) : 0;
     // A step of the hunt keeps its caption until the next; a key's shows for at most 6 s.
     const s = (fr + held) / FPS, d = Math.min(Math.max((acts[i + 1]?.t ?? t1) - m.t, 1.5), m.label.startsWith('before: ') ? Infinity : 6) + h / FPS;
+    if (CHAPTER[m.label]) chapter(CHAPTER[m.label], clock + s);
     if (h) holds.push({ fr, at: fr + held, h, f: c.f });
     held += h;
     inputs.push('-loop', '1', '-t', String(d), '-i', png);
@@ -165,18 +171,22 @@ async function zoomed(t0, t1) {
   const f = `${out}/parts/${String(n++).padStart(2, '0')}.mp4`;
   ff('-ss', String(t0), '-to', String(t1), '-i', `${src}/screen.mkv`, '-ss', String(t0), '-to', String(t1), '-i', `${src}/jaws.wav`, ...inputs, ...holds.flatMap((o) => ['-i', o.f]),
     '-filter_complex', fc, '-map', `[v${overlays.length}]`, '-map', '[a]', '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', f);
-  parts.push(f);
+  add(f);
 }
 
 await card('title', 'JAWDE', 'claude.ai with the JAWS screen reader', '', 3.5);
+chapter('Before');
 await card(['before', 'begin'], 'Before', 'Plain JAWS in Chrome, in a ten-message chat', 'Chrome · real time', 2.8);
 await zoomed(at('before'), at('after'));
+chapter('After, in Chrome');
 await card('after', 'After', 'The same chat and question, with JAWDE', 'Chrome · real time', 2.5);
 await zoomed(at('after'), at('desktop after'));
+chapter('The desktop app');
 await card('desktop after', 'The desktop app', "The same chat and question, with JAWDE's JAWS scripts", 'Desktop · real time', 2.5);
 await zoomed(at('desktop after'), at('end'));
 await card('end', 'Eight keys, all Alt+Shift', 'M message · L latest reply · D dictate · X stop · N new chat · C chats · P projects · H help', 'github.com/zpg6/jawde', 5);
 await browser.close();
+writeFileSync(`${out}/chapters.json`, JSON.stringify(chapters, null, 1));
 writeFileSync(`${out}/parts.txt`, parts.map((p) => `file '${p}'`).join('\n'));
 ff('-f', 'concat', '-safe', '0', '-i', `${out}/parts.txt`, '-c', 'copy', '-movflags', '+faststart', `${out}/jawde-demo.mp4`);
-console.log(JSON.stringify({ screen: [SW, SH], marks: marks.length, track: track.length, parts: parts.length }));
+console.log(JSON.stringify({ screen: [SW, SH], marks: marks.length, track: track.length, parts: parts.length, chapters }));
