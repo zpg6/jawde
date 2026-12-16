@@ -2,16 +2,30 @@
   "manifest_version": 3,
   "name": "JAWDE: Claude for JAWS",
   "short_name": "JAWDE",
-  "version": "0.1.0",
-  "description": "Makes claude.ai simple with the JAWS screen reader: a heading per message, Alt+Shift keys, and spoken replies.",
+  "version": "0.2.0",
+  "description": "Makes claude.ai simple with the JAWS screen reader: eight Alt+Shift keys to write, dictate, reach Claude's reply, and open chats and projects.",
   "content_scripts": [
     {
-      "matches": ["https://claude.ai/*"],
-      "js": ["src/keys.js", "src/content.js"],
-      "css": ["src/content.css"],
+      "matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "src/keys.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "action": { "default_title": "JAWDE keys", "default_popup": "src/help.html" },
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "action": {
+    "default_title": "JAWDE keys",
+    "default_popup": "src/help.html"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
 }

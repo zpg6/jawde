@@ -50,14 +50,30 @@ A one-line strip at the top center of the page shows the last JAWDE key and what
 
 ## Install
 
-JAWDE is not in the Chrome Web Store yet, so it installs as an unpacked extension:
+JAWDE isn't in the Chrome Web Store yet, so Chrome loads it from a folder. It takes about five minutes, once.
 
-1. On GitHub, choose **Code**, then **Download ZIP**. Unzip it somewhere permanent, such as Documents\JAWDE.
-2. In Chrome, go to `chrome://extensions` and turn on **Developer mode** (top right).
-3. Choose **Load unpacked** and pick the unzipped folder, the one with `manifest.json` in it.
-4. Open claude.ai. After a moment JAWS says "JAWDE ready. Alt Shift H for help." You hear this only the first time.
+### With JAWS, by keyboard (Windows)
 
-To update, replace the folder's contents with a new download, then press the reload arrow on JAWDE's card in `chrome://extensions`.
+1. **Download.** In Chrome, press Ctrl+L, type `github.com/zpg6/jawde/releases/latest/download/jawde.zip` and press Enter. Chrome saves `jawde.zip` to your Downloads folder.
+2. **Unzip.** Press Windows+E to open File Explorer, then Alt+D, type `Downloads` and press Enter. Find `jawde.zip` in the list (type J to jump to it), press the Applications key and choose **Extract All**. Press Enter to accept the folder it offers, which is Downloads\jawde. Keep this folder: Chrome runs JAWDE from it.
+3. **Open Chrome's extensions page.** In Chrome, press Ctrl+L, type `chrome://extensions` and press Enter.
+4. **Turn on Developer mode.** Press Tab until JAWS says "Developer mode, toggle button, not pressed", then press Space. You only do this once.
+5. **Load JAWDE.** Press Tab until JAWS says "Load unpacked, button", then press Enter. In the folder dialog, press Alt+D to go to the address bar, type `%USERPROFILE%\Downloads\jawde` and press Enter, then Tab to **Select Folder** and press Enter.
+6. **Check it.** Go to claude.ai (Ctrl+L, `claude.ai`, Enter). After a moment JAWS says "JAWDE ready. Alt Shift H for help." That is said only the first time.
+
+### For a sighted helper
+
+Download [jawde.zip](https://github.com/zpg6/jawde/releases/latest/download/jawde.zip) and extract it. Go to `chrome://extensions`, switch on **Developer mode** (top right), choose **Load unpacked** and pick the extracted folder, the one with `manifest.json` in it. The JAWDE card appears. Open claude.ai and press Alt+Shift+H to check it.
+
+### Updating
+
+Download and extract the new `jawde.zip` over the same folder, replacing the files, then press **Reload** on JAWDE's card in `chrome://extensions` (Tab to "Reload, button", Enter).
+
+### If something is off
+
+- **No "JAWDE ready."** You hear it only the first time. Press Alt+Shift+H on claude.ai; the JAWDE keys list should open.
+- **A key does nothing.** Something else uses that key. Press Insert+3 (Caps Lock+3 in the laptop layout), then the key.
+- **Typing jumps around the page after Alt+Shift+M.** JAWS didn't switch to forms mode, which can happen with its "Semi-Auto Forms Mode" setting. Press Enter once in the message box, then type.
 
 ## How it works
 
