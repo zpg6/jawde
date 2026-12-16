@@ -681,7 +681,6 @@ test('Alt+Shift+M from inside the box leaves it for a beat, so JAWS hears it aga
   await page.waitForTimeout(200);
   // In one go, blur and focus reach JAWS as no change at all: she'd hear nothing and stay out of forms mode.
   assert.ok((await page.evaluate(() => window.__gap)) >= 50, 'focus is off the box long enough to count');
-  await heard(page, /^In the message box\.$/);
   await keys(page, 'M');
   await page.keyboard.type('fast');
   assert.equal(await page.$eval('#composer [data-testid="chat-input"]', (e) => e.textContent), 'fast');

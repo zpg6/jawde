@@ -324,8 +324,9 @@ $all = Dump
 $parts = [regex]::Split($all, '(?m)^\s*Step ([\w-]+)\.\s*$')
 for ($i = 1; $i -lt $parts.Count - 1; $i += 2) { if ($parts[$i] -ne 'end') { Save "chrome-$($parts[$i])" $parts[$i + 1].Trim() } }
 if ($parts[0].Trim()) { Save 'chrome-before' $parts[0].Trim() }
-# What JAWS must have said at each step.
-$heard = @{ 'alt-shift-M' = 'Write your prompt to Claude\W+edit|In the message box'; 'M-after-switch' = 'Write your prompt to Claude\W+edit'; 'alt-shift-L' = 'Claude responded'; 'conversation' = 'Write your prompt to Claude\W+edit' }
+# What JAWS must have said at each step. The first M follows the harness's F6 out of the address bar, where JAWS
+# names only the window; forms mode in the box is what counts there. Her cases (M-after-switch, conversation) need the label.
+$heard = @{ 'alt-shift-M' = 'Type in text'; 'M-after-switch' = 'Write your prompt to Claude\W+edit'; 'alt-shift-L' = 'Claude responded'; 'conversation' = 'Write your prompt to Claude\W+edit' }
 foreach ($s in $heard.Keys) { if ((Get-Content "$Out\chrome-$s.txt" -Raw) -notmatch $heard[$s]) { throw "JAWS didn't say /$($heard[$s])/ in chrome-$s" } }
 
 if (Test-Path C:\popups.log) { 'JAWS windows:'; Get-Content C:\popups.log | Select-String -NotMatch '^\d+ seen ' }

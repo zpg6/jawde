@@ -187,14 +187,8 @@
       const box = composer();
       if (!box) return say('No message box.');
       said.textContent = 'In the message box.';
-      // Already in it: JAWS may name only the window on the way back, so JAWDE names the box itself.
-      const there = document.activeElement === box;
       // The caret goes after the last word, inside the editor's last paragraph.
       refocus(box, () => {
-        if (there) {
-          const t = setTimeout(() => say('In the message box.'), 300); // unless she's already typing or moved on
-          addEventListener('keydown', () => clearTimeout(t), { capture: true, once: true });
-        }
         if (!box.isContentEditable) return;
         let n = box;
         while (n.lastChild && n.lastChild.nodeName !== 'BR') n = n.lastChild;
