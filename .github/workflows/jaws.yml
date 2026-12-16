@@ -36,38 +36,35 @@ jobs:
           "JAWS_DIR=$dir" >> $env:GITHUB_ENV
           Get-ChildItem $dir -Filter RemoteCommandServer.dll | Select-Object -ExpandProperty FullName
 
-      - name: Start JAWS and wait for its command server
-        id: rcs
-        continue-on-error: true
+      - name: Start JAWS
         shell: pwsh
         run: |
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
-          # JAWS 2027 opens an "Account Sign In" window on first start; it may be optional for 30 days.
-          function Close-SignIn { $h = [W.U]::FindWindow($null, 'Account Sign In'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'closed the sign-in window' } }
-          function Listening { Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name -match '^(jfw|fs)' } }
-          foreach ($try in 1..2) {
-            Start-Process "$env:JAWS_DIR\jfw.exe" -ArgumentList '/startrcs'
-            foreach ($i in 1..30) {
-              Close-SignIn
-              $l = Listening
-              if ($l | Where-Object LocalPort -eq 9002) { "up after $($i*3) s (try $try)"; exit 0 }
-              Start-Sleep 3
-            }
-            'JAWS processes:'; Get-Process | Where-Object { $_.Name -match '^(jfw|fs|jhook)' } | Format-Table Name, Id -AutoSize | Out-String
-            'JAWS listening on:'; Listening | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String
-            Get-Process jfw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
-          }
-          'command server never came up'; exit 1
+          Start-Process "$env:JAWS_DIR\jfw.exe"
+          # JAWS 2027 asks for a Vispero account sign-in on first start; it allows 30 days, so close it.
+          foreach ($i in 1..20) { $h = [W.U]::FindWindow($null, 'Account Sign In'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'closed the sign-in window'; break }; Start-Sleep 3 }
+          Get-Process jfw | Select-Object Name, Id
 
       # The installer, as Lauri would run it; it compiles with JAWS's own compiler.
       - name: Install and compile the Claude desktop scripts
         shell: cmd
         run: echo.| jaws\install.cmd
 
-      - name: Listen to JAWS
-        if: steps.rcs.outcome == 'success'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Stand-in Claude.exe
         shell: pwsh
-        run: node tools/at-driver-listen.mjs 60 | Tee-Object speech.txt
+        run: |
+          npm i electron@39 --no-save --prefix C:\e
+          Copy-Item C:\e\node_modules\electron\dist C:\Claude -Recurse
+          Rename-Item C:\Claude\electron.exe Claude.exe
+          Copy-Item test\jaws\standin C:\Claude\resources\app -Recurse
+
+      - name: What JAWS says, key by key
+        shell: pwsh
+        run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR
 
       - name: Screenshot
         if: always()
@@ -85,5 +82,5 @@ jobs:
           name: jaws
           path: |
             screen.png
-            speech.txt
+            jaws-speech/
           if-no-files-found: ignore
