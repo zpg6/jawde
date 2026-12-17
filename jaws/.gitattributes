@@ -1,0 +1,3 @@
+# The release zip is made with git archive; Windows tools get Windows line endings, as CI tests them.
+* text eol=crlf
+.gitattributes export-ignore

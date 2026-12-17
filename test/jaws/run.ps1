@@ -7,7 +7,9 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $settings = (Get-ChildItem "$env:APPDATA\Freedom Scientific\JAWS\*\Settings\enu" -Directory | Select-Object -Last 1).FullName
 
-# Test-only additions to the installed claude.jss, never part of what users install.
+# Test-only additions to the installed claude.jss, never part of what users install. The install test adds them
+# after it has installed JAWDE the way she would.
+function TestScripts {
 Add-Content "$settings\claude.jss" @'
 
 Void Function jdTestWrite (string path, string text)
@@ -76,6 +78,8 @@ Script jdTestWhere ()
 EndScript
 '@
 & "$JawsDir\scompile.exe" "$settings\claude.jss"
+}
+if ($Only -ne 'install') { TestScripts }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace W -Name U -MemberDefinition @'
@@ -141,7 +145,7 @@ if ($Only -eq 'signin') {
 	if (!$email) { $c = SigninCode 'the hand-off test'; "the code arrived intact: $($c -ceq 'TEST-123456')"; return }
 	. "$PSScriptRoot\realapp.ps1"; return
 }
-if ($Only -eq 'realapp') { . "$PSScriptRoot\realapp.ps1"; return }
+if ($Only -in 'realapp', 'install') { . "$PSScriptRoot\realapp.ps1"; return }
 if ($Only -eq 'bench') { . "$PSScriptRoot\bench.ps1"; return }
 
 # 1. The Claude desktop scripts, on the stand-in page.

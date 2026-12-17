@@ -11,6 +11,21 @@ $main = $null
 foreach ($i in 1..60) { $main = Get-Process claude -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1; if ($main) { break }; Start-Sleep 1 }
 if (!$main) { throw 'no Claude window' }
 Start-Sleep 20
+if ($Only -eq 'install') {
+	# Her order: JAWS and Claude are running when she runs install.cmd from the release zip, then she goes back to Claude.
+	"JAWS's own scripts for Claude: $((Get-ChildItem "$env:ProgramData\Freedom Scientific\JAWS\*\Settings\*\claude.*" -ErrorAction SilentlyContinue).FullName -join ', ')"
+	git archive --format zip -o C:\jawde-jaws.zip HEAD:jaws
+	Expand-Archive C:\jawde-jaws.zip C:\jawde-jaws -Force
+	"zip: $((Get-ChildItem C:\jawde-jaws).Name -join ', ')"
+	# The one-line install, as Windows+R runs it: Windows PowerShell, no script folder, so it downloads the latest release.
+	powershell -NoProfile -ExecutionPolicy Bypass -c "Get-Content C:\jawde-jaws\install.ps1 -Raw | iex"
+	if ($LASTEXITCODE) { throw "the one-line install exited with $LASTEXITCODE" }
+	# Then this commit's scripts, from its zip.
+	cmd /c C:\jawde-jaws\install.cmd
+	if ($LASTEXITCODE) { throw "install.cmd exited with $LASTEXITCODE" }
+	TestScripts
+	$np = Start-Process notepad -PassThru; Start-Sleep 4; Stop-Process $np.Id
+}
 Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'" | ForEach-Object { "process $($_.ProcessId): $($_.CommandLine -replace '^.*?\.exe"?\s*', '' -replace '(.{160}).+', '$1…')" }
 
 # Every top-level window of the app, and the main one's tree, the way UIA clients like JAWS's scripts see it.
@@ -51,6 +66,15 @@ foreach ($k in 'Help', 'Message', 'Latest', 'NewChat', 'Chats') {
 	if ($k -in 'Help', 'Chats') { Key '{ESC}' }
 }
 Shot 'realapp-end'
+if ($Only -eq 'install') {
+	$fail = @()
+	if ((Get-Content "$Out\realapp-where.txt" -Raw) -notmatch 'config: claude') { $fail += 'JAWS did not load the scripts for Claude' }
+	if ((Get-Content "$Out\realapp-keys.txt" -Raw) -match '= *(\r?\n|$)') { $fail += 'a key is not bound' }
+	if ((Get-Content "$Out\realapp-Help.txt" -Raw) -notmatch 'JAWDE keys') { $fail += 'Alt+Shift+H was not heard' }
+	if ($fail) { throw ($fail -join '; ') }
+	'installed: JAWS loads JAWDE in the real Claude app, all eight keys are bound, and Alt+Shift+H is heard'
+	return
+}
 
 # What signing in asks for, after the splash's Get started. Nothing is typed.
 $before = (Get-Process).Id

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), realapp (the real Claude desktop app, signed out), or signin (sign the test account in, with a code sent by signin-code.yml)'
+        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), realapp (the real Claude desktop app, signed out), signin (sign the test account in, with a code sent by signin-code.yml), or install (the installer, as she would run it, on JAWS 2024 to 2027 with the real app open)'
         type: choice
-        options: [all, chrome, demo, bench, realapp, signin]
+        options: [all, chrome, demo, bench, realapp, signin, install]
         default: all
       email:
         description: "The test account's email, for signin. Masked; never in a screenshot."
@@ -27,6 +27,8 @@ jobs:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(inputs.only == 'bench' && '["Chrome", "Desktop"]' || '[""]') }}
+        # The installer is checked on every JAWS version she might have.
+        jaws: ${{ fromJSON(inputs.only == 'install' && '["2024", "2025", "2026", "2027"]' || '["2027"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +36,7 @@ jobs:
       - name: Parse the test scripts
         shell: pwsh
         run: |
-          foreach ($f in Get-ChildItem test/jaws/*.ps1) { $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e) | Out-Null; if ($e) { $e | ForEach-Object { "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 } }
+          foreach ($f in Get-ChildItem test/jaws/*.ps1, jaws/*.ps1) { $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e) | Out-Null; if ($e) { $e | ForEach-Object { "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 } }
           'parsed'
 
       # Runners have no sound card, and JAWS needs one.
@@ -76,7 +78,13 @@ jobs:
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
-          Invoke-WebRequest 'https://software.vfo.digital/JAWS/2027/2027.2610.428.400/69A563A5-77C2-47CE-A500-3388CFF30F91/J2027.2610.428.400-any.exe' -OutFile C:\jaws.exe
+          $url = @{
+            '2024' = 'https://software.vfo.digital/JAWS/2024/2024.2411.16.400/A9114A95-11E4-48E2-9B79-52421E066052/J2024.2411.16.400-any.exe'
+            '2025' = 'https://software.vfo.digital/JAWS/2025/2025.2508.120.400/56B705E6-BE2D-4DB8-A7A3-B9B7A42B9361/J2025.2508.120.400-any.exe'
+            '2026' = 'https://software.vfo.digital/JAWS/2026/2026.2609.91.400/FAAA2164-F780-4BA5-81CA-83BE747BE120/J2026.2609.91.400-any.exe'
+            '2027' = 'https://software.vfo.digital/JAWS/2027/2027.2610.428.400/69A563A5-77C2-47CE-A500-3388CFF30F91/J2027.2610.428.400-any.exe'
+          }['${{ matrix.jaws }}']
+          Invoke-WebRequest $url -OutFile C:\jaws.exe
           # Read by the installer from beside it: install silently, with the command server.
           "[options]`r`nSilentInstall=1`r`n[JAWS]`r`nMSIProperties=REMOTECOMMANDSERVER=1" | Set-Content C:\additionalsettings.ini
           Start-Process C:\jaws.exe -Wait
@@ -95,6 +103,7 @@ jobs:
 
       # The installer, as a user would run it; it compiles with JAWS's own compiler.
       - name: Install and compile the Claude desktop scripts
+        if: inputs.only != 'install'
         shell: cmd
         run: echo.| jaws\install.cmd
 
@@ -127,7 +136,7 @@ jobs:
           retention-days: 1
 
       - name: The real Claude desktop app
-        if: inputs.only == 'realapp' || inputs.only == 'signin'
+        if: inputs.only == 'realapp' || inputs.only == 'signin' || inputs.only == 'install'
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
@@ -169,7 +178,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: jaws${{ matrix.app && format('-{0}', matrix.app) || '' }}
+          name: jaws${{ matrix.app && format('-{0}', matrix.app) || '' }}${{ inputs.only == 'install' && format('-{0}', matrix.jaws) || '' }}
           path: |
             screen.png
             jaws-speech/
