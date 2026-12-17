@@ -1,0 +1,35 @@
+# Hands the code from a Claude sign-in email to a jaws run that is waiting for it:
+#   gh workflow run signin-code.yml -f code=123456
+# The code is encrypted to the waiting run's one-off key before it is stored, so only that runner can read it.
+# It is read from the event file and never put in an env block or a command line, where the log would show it.
+name: signin-code
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'The code (or link) from the sign-in email'
+        required: true
+permissions:
+  actions: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Encrypt the code to the waiting run's key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          code=$(jq -r .inputs.code "$GITHUB_EVENT_PATH")
+          echo "::add-mask::$code"
+          run=$(gh run list -w jaws.yml -s in_progress -L 1 --json databaseId -q '.[0].databaseId')
+          [ -n "$run" ] || { echo 'no jaws run is waiting'; exit 1; }
+          gh run download "$run" -n signin-key -D key
+          printf %s "$code" | openssl pkeyutl -encrypt -pubin -inkey key/key.pem -pkeyopt rsa_padding_mode:oaep -out code.bin
+          echo "encrypted for run $run"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signin-code
+          path: code.bin
+          retention-days: 1

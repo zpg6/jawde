@@ -6,10 +6,17 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), or realapp (the real Claude desktop app, signed out)'
+        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), realapp (the real Claude desktop app, signed out), or signin (sign the test account in, with a code sent by signin-code.yml)'
         type: choice
-        options: [all, chrome, demo, bench, realapp]
+        options: [all, chrome, demo, bench, realapp, signin]
         default: all
+      email:
+        description: "The test account's email, for signin. Masked; never in a screenshot."
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   speech:
@@ -103,8 +110,24 @@ jobs:
           Rename-Item C:\Claude\electron.exe Claude.exe
           Copy-Item test\jaws\standin C:\Claude\resources\app -Recurse
 
+      # A one-off key: signin-code.yml encrypts the emailed code to it, so only this runner can read the code.
+      - name: Sign-in key
+        if: inputs.only == 'signin'
+        shell: pwsh
+        run: |
+          $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+          Set-Content C:\signin-key.pem $rsa.ExportPkcs8PrivateKeyPem()
+          New-Item -ItemType Directory signin-key | Out-Null
+          Set-Content signin-key\key.pem $rsa.ExportSubjectPublicKeyInfoPem()
+      - uses: actions/upload-artifact@v4
+        if: inputs.only == 'signin'
+        with:
+          name: signin-key
+          path: signin-key/key.pem
+          retention-days: 1
+
       - name: The real Claude desktop app
-        if: inputs.only == 'realapp'
+        if: inputs.only == 'realapp' || inputs.only == 'signin'
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
@@ -130,6 +153,7 @@ jobs:
         shell: pwsh
         env:
           BENCH_APP: ${{ matrix.app }}
+          GH_TOKEN: ${{ github.token }}
         run: ./test/jaws/run.ps1 -JawsDir $env:JAWS_DIR -Chrome '${{ steps.chrome.outputs.chrome-path }}' -Only '${{ inputs.only }}'
 
       - name: Screenshot

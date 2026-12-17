@@ -135,6 +135,12 @@ function Claude($path) {
 # One desktop step: ready, run, then what JAWS said.
 function Desk($name, [scriptblock]$act) { Ready $script:claude $deskOk $name; & $act; Start-Sleep 3; Save "desktop-$name" (Dump) }
 
+if ($Only -eq 'signin') {
+	. "$PSScriptRoot\signin.ps1"
+	# Without an email, only the hand-off is tested: a code sent by signin-code.yml arrives here intact.
+	if (!$email) { $c = SigninCode 'the hand-off test'; "got a code of $($c.Length) characters"; return }
+	. "$PSScriptRoot\realapp.ps1"; return
+}
 if ($Only -eq 'realapp') { . "$PSScriptRoot\realapp.ps1"; return }
 if ($Only -eq 'bench') { . "$PSScriptRoot\bench.ps1"; return }
 
