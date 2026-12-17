@@ -138,7 +138,7 @@ function Desk($name, [scriptblock]$act) { Ready $script:claude $deskOk $name; & 
 if ($Only -eq 'signin') {
 	. "$PSScriptRoot\signin.ps1"
 	# Without an email, only the hand-off is tested: a code sent by signin-code.yml arrives here intact.
-	if (!$email) { $c = SigninCode 'the hand-off test'; "got a code of $($c.Length) characters"; return }
+	if (!$email) { $c = SigninCode 'the hand-off test'; "the code arrived intact: $($c -ceq 'TEST-123456')"; return }
 	. "$PSScriptRoot\realapp.ps1"; return
 }
 if ($Only -eq 'realapp') { . "$PSScriptRoot\realapp.ps1"; return }

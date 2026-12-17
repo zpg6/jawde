@@ -2,12 +2,12 @@
 # (signin-code.yml). The email comes from the dispatch's event file and the code from an artifact only this
 # runner's key opens; both are masked, and nothing saved from the sign-in shows either.
 $script:email = (Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).inputs.email
-if ($email) { "::add-mask::$email" }
+if ($email) { Write-Host "::add-mask::$email" }
 $script:codeFloor = [long](gh run list -w signin-code.yml -L 1 --json databaseId -q '.[0].databaseId')
 
 # The next code sent after this run started, decrypted, or a throw after ten minutes.
 function SigninCode($what) {
-	"::notice::Waiting for the sign-in code for $what. Send it with: gh workflow run signin-code.yml -f code=<code>"
+	Write-Host "::notice::Waiting for the sign-in code for $what. Send it with: gh workflow run signin-code.yml -f code=<code>"
 	$rsa = [System.Security.Cryptography.RSA]::Create()
 	$rsa.ImportFromPem((Get-Content C:\signin-key.pem -Raw))
 	foreach ($i in 1..120) {
@@ -15,9 +15,9 @@ function SigninCode($what) {
 			Where-Object { $_.databaseId -gt $script:codeFloor -and $_.conclusion -eq 'success' } | Select-Object -Last 1
 		if ($r) {
 			$script:codeFloor = $r.databaseId
-			gh run download $r.databaseId -n signin-code -D "C:\code$($r.databaseId)"
+			gh run download $r.databaseId -n signin-code -D "C:\code$($r.databaseId)" | Out-Null
 			$code = [Text.Encoding]::UTF8.GetString($rsa.Decrypt([IO.File]::ReadAllBytes("C:\code$($r.databaseId)\code.bin"), [System.Security.Cryptography.RSAEncryptionPadding]::OaepSHA1))
-			"::add-mask::$code"
+			Write-Host "::add-mask::$code"
 			Remove-Item "C:\code$($r.databaseId)" -Recurse
 			gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($r.databaseId)/artifacts" -q '.artifacts[0].id')" | Out-Null
 			return $code
