@@ -26,11 +26,11 @@ $root = [System.Windows.Automation.AutomationElement]::RootElement
 for ($w = $walker.GetFirstChild($root); $w; $w = $walker.GetNextSibling($w)) {
 	if ($w.Current.ProcessId -in $pids) { "window '$($w.Current.Name)' [$($w.Current.ClassName)] $($w.Current.BoundingRectangle)" }
 }
-function Where { Remove-Item C:\jaws-where.txt -ErrorAction SilentlyContinue; $jaws.RunScript('jdTestWhere') | Out-Null; foreach ($i in 1..20) { Start-Sleep 1; if (Test-Path C:\jaws-where.txt) { return Get-Content C:\jaws-where.txt -Raw -Encoding Unicode } }; 'jdTestWhere wrote nothing' }
+function JawsWhere { Remove-Item C:\jaws-where.txt -ErrorAction SilentlyContinue; $jaws.RunScript('jdTestWhere') | Out-Null; foreach ($i in 1..20) { Start-Sleep 1; if (Test-Path C:\jaws-where.txt) { return Get-Content C:\jaws-where.txt -Raw -Encoding Unicode } }; 'jdTestWhere wrote nothing' }
 Ready $main { $true } 'the real Claude app'
 Save 'realapp-opened' (Dump)
 Save 'realapp-tree' (Tree ([System.Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)) 0 | Out-String)
-Save 'realapp-where' (Where)
+Save 'realapp-where' (JawsWhere)
 $jaws.RunScript('jdTestKeys') | Out-Null; Start-Sleep 1
 Save 'realapp-keys' (Get-Content C:\jaws-keys.txt -Raw -Encoding Unicode)
 Shot 'realapp'
@@ -52,4 +52,4 @@ $script:nodes = 0
 Save 'realapp-signin-tree' (Tree $doc 0 | Out-String)
 Save 'realapp-signin' (Dump)
 Shot 'realapp-signin'
-Save 'realapp-signin-where' (Where)
+Save 'realapp-signin-where' (JawsWhere)
