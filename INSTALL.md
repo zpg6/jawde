@@ -27,11 +27,21 @@ JAWS didn't switch to forms mode; its "Semi-Auto Forms Mode" setting does this. 
 
 ## Claude desktop app
 
-In the Claude desktop app, JAWDE is a set of JAWS scripts with the same Alt+Shift keys. Claude itself isn't changed. JAWS loads the scripts whenever Claude is in front.
+In the Claude desktop app, JAWDE is a set of JAWS scripts with the same Alt+Shift keys. Claude itself isn't changed. JAWS loads the scripts whenever Claude is in front. Tested with JAWS 2024, 2025, 2026 and 2027 in Claude for Windows. It needs no administrator rights, and JAWS must have been started at least once.
 
-1. **Download.** In Chrome, Ctrl+L, type `github.com/zpg6/jawde/releases/latest/download/jawde-jaws.zip`, Enter.
-2. **Unzip.** As in step 2 above, but for `jawde-jaws`. It extracts into Downloads\jawde-jaws.
-3. **Install.** In that folder, press I until JAWS says "install", then Enter. If Windows says it protected your PC, choose **More info**, then **Run anyway**. A window says "JAWS 2027: installed."; press any key to close it. JAWS must have been started at least once.
-4. **Check.** Switch to Claude (Alt+Tab away and back) and press Alt+Shift+H.
+1. **Install.** Press Windows+R, type this line, and press Enter:
+
+   ```
+   powershell -ep bypass -c "irm https://github.com/zpg6/jawde/releases/latest/download/install.ps1 | iex"
+   ```
+
+   A window opens, and after a few seconds says "JAWDE is installed for JAWS 2027. Switch to Claude and press Alt+Shift+H." (with your JAWS version). Press Enter to close it.
+2. **Check.** Switch to Claude (Alt+Tab away and back) and press Alt+Shift+H. JAWS says "JAWDE keys, all Alt Shift plus a letter."
+
+To update, run the same line again.
+
+Or from the zip: download `github.com/zpg6/jawde/releases/latest/download/jawde-jaws.zip`, extract it as in step 2 for Chrome, then in the jawde-jaws folder press I until JAWS says "install", and Enter. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+
+To remove it, delete the three `claude` files (claude.jss, claude.jsb, claude.jkm) from each folder under `%APPDATA%\Freedom Scientific\JAWS`, in `<version>\Settings\enu`.
 
 Differences from Chrome: Alt+Shift+C lists the chats in Claude's sidebar, and there is no helper strip.
