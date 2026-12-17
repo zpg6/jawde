@@ -31,3 +31,4 @@ function SigninCode($what) {
 function Literal($s) { $s -replace '[+^%~(){}\[\]]', '{$0}' }
 # What was said or shown, without the email in it.
 function Scrub($s) { if ($email) { $s.Replace($email, '<email>') } else { $s } }
+function Save($name, $text) { $text = Scrub "$text"; Set-Content "$Out\$name.txt" $text; "=== $name`n$text" }
