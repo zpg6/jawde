@@ -6,5 +6,7 @@ app.whenReady().then(() => {
   const max = !!process.env.STANDIN_MAX;
   const win = new BrowserWindow({ width: 1280, height: 900, title: 'Claude', show: !max });
   if (max) { win.removeMenu(); win.maximize(); win.show(); }
+  // The real app's window is always "Claude", whatever page it shows.
+  win.on('page-title-updated', (e) => e.preventDefault());
   win.loadURL(process.env.STANDIN_URL || 'http://127.0.0.1:8123/chat/c1');
 });

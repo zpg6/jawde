@@ -41,3 +41,16 @@ foreach ($k in 'Help', 'Message', 'Latest', 'NewChat', 'Chats') {
 	if ($k -in 'Help', 'Chats') { Key '{ESC}' }
 }
 Shot 'realapp-end'
+
+# What signing in asks for, after the splash's Get started. Nothing is typed.
+$before = (Get-Process).Id
+$doc = [System.Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
+$start = $doc.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Get started'))
+if ($start) { $start.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 12 } else { 'no Get started button' }
+Get-Process | Where-Object Id -notin $before | ForEach-Object { "new process: $($_.Name)" }
+$script:nodes = 0
+Save 'realapp-signin-tree' (Tree $doc 0 | Out-String)
+Save 'realapp-signin' (Dump)
+Shot 'realapp-signin'
+$jaws.RunScript('jdTestWhere') | Out-Null; Start-Sleep 3
+Save 'realapp-signin-where' (Get-Content C:\jaws-where.txt -Raw -Encoding Unicode)

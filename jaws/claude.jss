@@ -86,9 +86,10 @@ Int Function jdMessageBox ()
 	EndIf
 	if box then
 		; Reading in the virtual cursor, focus may still be in the box, and focusing it again makes no focus
-		; event: step to the page first, so JAWS hears the box and turns on forms mode.
+		; event: step to the page first, so JAWS hears the box and turns on forms mode. The page is named
+		; like the window that has focus, never like the app's window, which is always "Claude".
 		if reading then
-			page = jdFind (GetWindowName (GetAppMainWindow (GetFocus ())), UIA_DocumentControlTypeId)
+			page = jdFind (GetWindowName (GetFocus ()), UIA_DocumentControlTypeId)
 			if page then
 				page.SetFocus ()
 				Delay (1)
