@@ -3,7 +3,7 @@
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $pkg = Get-AppxPackage | Where-Object Name -like '*Claude*' | Select-Object -First 1
 if (!$pkg) { throw 'the Claude app is not installed' }
-$app = (Get-AppxPackageManifest $pkg).Package.Applications.Application
+$app = (Get-AppxPackageManifest $pkg).Package.Applications.Application | Where-Object Id -eq 'Claude'
 "package: $($pkg.Name) $($pkg.Version)`nexe: $($app.Executable)`nat: $($pkg.InstallLocation)"
 Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!$($app.Id)"
 $main = $null
