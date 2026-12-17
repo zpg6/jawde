@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), or bench (keys and words to everyday places, plain JAWS against JAWDE)'
+        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), or realapp (the real Claude desktop app, signed out)'
         type: choice
-        options: [all, chrome, demo, bench]
+        options: [all, chrome, demo, bench, realapp]
         default: all
 
 jobs:
@@ -102,6 +102,15 @@ jobs:
           Copy-Item C:\e\node_modules\electron\dist C:\Claude -Recurse
           Rename-Item C:\Claude\electron.exe Claude.exe
           Copy-Item test\jaws\standin C:\Claude\resources\app -Recurse
+
+      - name: The real Claude desktop app
+        if: inputs.only == 'realapp'
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest https://claude.ai/api/desktop/win32/x64/msix/latest/redirect -OutFile C:\claude.msix
+          Add-AppxPackage C:\claude.msix
+          Get-AppxPackage *Claude* | Select-Object Name, Version, InstallLocation
 
       # Playwright's Chromium: branded Chrome no longer loads an unpacked extension from the command line.
       - name: Chromium

@@ -1,0 +1,43 @@
+# The real Claude desktop app (the MSIX from downloads.claude.ai), signed out: how its window is built,
+# whether JAWS loads JAWDE's scripts for it, and what the scripts find there. Dot-sourced by run.ps1.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$pkg = Get-AppxPackage | Where-Object Name -like '*Claude*' | Select-Object -First 1
+if (!$pkg) { throw 'the Claude app is not installed' }
+$app = (Get-AppxPackageManifest $pkg).Package.Applications.Application
+"package: $($pkg.Name) $($pkg.Version)`nexe: $($app.Executable)`nat: $($pkg.InstallLocation)"
+Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!$($app.Id)"
+$main = $null
+foreach ($i in 1..60) { $main = Get-Process claude -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1; if ($main) { break }; Start-Sleep 1 }
+if (!$main) { throw 'no Claude window' }
+Start-Sleep 20
+Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'" | ForEach-Object { "process $($_.ProcessId): $($_.CommandLine -replace '^.*?\.exe"?\s*', '' -replace '(.{160}).+', '$1…')" }
+
+# Every top-level window of the app, and the main one's tree, the way UIA clients like JAWS's scripts see it.
+$walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+$script:nodes = 0
+function Tree($el, $depth) {
+	if ($script:nodes++ -gt 600 -or $depth -gt 14) { return }
+	$c = $el.Current
+	"$('  ' * $depth)$($c.ControlType.ProgrammaticName -replace 'ControlType\.') '$($c.Name -replace '\s+', ' ' -replace '(.{70}).+', '$1…')' [$($c.ClassName)|$($c.FrameworkId)]"
+	for ($k = $walker.GetFirstChild($el); $k; $k = $walker.GetNextSibling($k)) { Tree $k ($depth + 1) }
+}
+$pids = (Get-Process claude).Id
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+for ($w = $walker.GetFirstChild($root); $w; $w = $walker.GetNextSibling($w)) {
+	if ($w.Current.ProcessId -in $pids) { "window '$($w.Current.Name)' [$($w.Current.ClassName)] $($w.Current.BoundingRectangle)" }
+}
+Ready $main { $true } 'the real Claude app'
+Save 'realapp-opened' (Dump)
+Save 'realapp-tree' (Tree ([System.Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)) 0 | Out-String)
+$jaws.RunScript('jdTestWhere') | Out-Null; Start-Sleep 3
+Save 'realapp-where' (Get-Content C:\jaws-where.txt -Raw -Encoding Unicode)
+$jaws.RunScript('jdTestKeys') | Out-Null; Start-Sleep 1
+Save 'realapp-keys' (Get-Content C:\jaws-keys.txt -Raw -Encoding Unicode)
+Shot 'realapp'
+foreach ($k in 'Help', 'Message', 'Latest', 'NewChat', 'Chats') {
+	Ready $main { $true } "real app $k"
+	$jaws.RunScript("jdKey$k") | Out-Null; Start-Sleep 4
+	Save "realapp-$k" (Dump)
+	if ($k -in 'Help', 'Chats') { Key '{ESC}' }
+}
+Shot 'realapp-end'

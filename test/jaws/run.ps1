@@ -48,6 +48,32 @@ Script jdTestReady ()
 	EndIf
 	jdTestWrite ("C:\\jaws-ready.txt", r)
 EndScript
+
+; Where JAWS is: its settings, the app, the window and focus, and the page's headings (in order, one lap).
+Script jdTestWhere ()
+	var handle main = GetAppMainWindow (GetFocus ()), string s, string h, string first, int n
+	s = "config: " + GetActiveConfiguration () + "\napp: " + GetAppFileName () + "\nwindow: " + GetWindowName (main) + " [" + GetWindowClass (main) + "]\nfocus: " + GetObjectName () + " [" + GetWindowClass (GetFocus ()) + "]\nvirtual cursor: " + IntToString (IsVirtualPCCursor ()) + ", forms mode: " + IntToString (IsFormsModeActive ())
+	if jdFind (GetWindowName (main), UIA_DocumentControlTypeId) then
+		s = s + "\na document named like the window: yes"
+	else
+		s = s + "\na document named like the window: no"
+	EndIf
+	SpeechOff ()
+	if MoveToHeading (S_TOP, 0) then
+		first = GetCurrentHeading ()
+		h = first
+		while n < 60 && (n == 0 || h != first)
+			s = s + "\nheading: " + h
+			n = n + 1
+			if !MoveToHeading (S_NEXT, 0) then
+				n = 60
+			EndIf
+			h = GetCurrentHeading ()
+		EndWhile
+	EndIf
+	SpeechOn ()
+	jdTestWrite ("C:\\jaws-where.txt", s)
+EndScript
 '@
 & "$JawsDir\scompile.exe" "$settings\claude.jss"
 
@@ -109,6 +135,7 @@ function Claude($path) {
 # One desktop step: ready, run, then what JAWS said.
 function Desk($name, [scriptblock]$act) { Ready $script:claude $deskOk $name; & $act; Start-Sleep 3; Save "desktop-$name" (Dump) }
 
+if ($Only -eq 'realapp') { . "$PSScriptRoot\realapp.ps1"; return }
 if ($Only -eq 'bench') { . "$PSScriptRoot\bench.ps1"; return }
 
 # 1. The Claude desktop scripts, on the stand-in page.
