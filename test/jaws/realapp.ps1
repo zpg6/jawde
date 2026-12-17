@@ -17,8 +17,8 @@ if ($Only -eq 'install') {
 	git archive --format zip -o C:\jawde-jaws.zip HEAD:jaws
 	Expand-Archive C:\jawde-jaws.zip C:\jawde-jaws -Force
 	"zip: $((Get-ChildItem C:\jawde-jaws).Name -join ', ')"
-	# The one-line install, as Windows+R runs it: Windows PowerShell, no script folder, so it downloads the latest release.
-	powershell -NoProfile -ExecutionPolicy Bypass -c "Get-Content C:\jawde-jaws\install.ps1 -Raw | iex"
+	# The published one-line install, exactly as INSTALL.md has her type it in Windows+R.
+	powershell -ep bypass -c "irm https://github.com/zpg6/jawde/releases/latest/download/install.ps1 | iex"
 	if ($LASTEXITCODE) { throw "the one-line install exited with $LASTEXITCODE" }
 	# Then this commit's scripts, from its zip.
 	cmd /c C:\jawde-jaws\install.cmd
