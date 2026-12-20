@@ -78,7 +78,7 @@ try {
 	Start-Sleep 3
 	Ready $crWin { $true } 'Google Chrome'
 	Mark 'chrome: 1 download'
-	Press '^l' 1; TypeText 'github.com/zpg6/jawde/releases/latest/download/jawde.zip'; Press '{ENTER}' 0
+	Press '^l' 1; TypeText 'https://github.com/zpg6/jawde/releases/latest/download/jawde.zip'; Press '{ENTER}' 0
 	Until { (Test-Path "$dl\jawde.zip") -and !(Get-ChildItem "$dl\*.crdownload" -ErrorAction SilentlyContinue) } 'jawde.zip in Downloads' 90
 	Start-Sleep 3
 	Mark 'chrome: 2 unzip'

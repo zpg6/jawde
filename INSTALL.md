@@ -4,7 +4,7 @@ JAWDE isn't in the Chrome Web Store yet, so Chrome loads it from a folder. It ta
 
 ## With JAWS, by keyboard (Windows)
 
-1. **Download.** In Chrome, Ctrl+L, type `github.com/zpg6/jawde/releases/latest/download/jawde.zip`, Enter. It saves to Downloads, often without JAWS saying so; Ctrl+J lists your downloads and Ctrl+W closes that list. Delete any older `jawde.zip` first, or the new one is saved as `jawde (1).zip`.
+1. **Download.** In Chrome, Ctrl+L, type `https://github.com/zpg6/jawde/releases/latest/download/jawde.zip`, Enter. Type the `https://`: without it, Chrome blocks the download as insecure. It saves to Downloads, often without JAWS saying so; Ctrl+J lists your downloads and Ctrl+W closes that list. Delete any older `jawde.zip` first, or the new one is saved as `jawde (1).zip`.
 2. **Unzip.** Windows+E, Alt+D, type `%USERPROFILE%\Downloads`, Enter. Press J until JAWS says "jawde, Compressed (zipped) Folder". Press the Applications key (or Shift+F10), arrow to **Extract All**, Enter, and Enter again to extract into Downloads\jawde. A window opens on the new folder; Alt+F4 closes it. Keep this folder: Chrome runs JAWDE from it.
 3. **Extensions page.** In Chrome, Ctrl+L, type `chrome://extensions`, Enter.
 4. **Developer mode.** Tab until JAWS says "Developer mode". If it is off, press Space. Leave it on: turning it off turns JAWDE off too.
@@ -40,7 +40,7 @@ In the Claude desktop app, JAWDE is a set of JAWS scripts with the same Alt+Shif
 
 To update, run the same line again.
 
-Or from the zip: download `github.com/zpg6/jawde/releases/latest/download/jawde-jaws.zip`, extract it as in step 2 for Chrome, then in the jawde-jaws folder press I until JAWS says "install", and Enter. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+Or from the zip: download `https://github.com/zpg6/jawde/releases/latest/download/jawde-jaws.zip`, extract it as in step 2 for Chrome, then in the jawde-jaws folder press I until JAWS says "install", and Enter. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
 
 To remove it, delete the three `claude` files (claude.jss, claude.jsb, claude.jkm) from each folder under `%APPDATA%\Freedom Scientific\JAWS`, in `<version>\Settings\enu`.
 
