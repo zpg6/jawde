@@ -61,7 +61,10 @@ try {
 	Mark 'desktop: back to Claude'
 	Ready $main { $true } 'Claude, after the install'; Start-Sleep 4
 	Mark 'desktop: Alt+Shift+H'; $jaws.RunScript('jdKeyHelp') | Out-Null; Start-Sleep 10; Shot 'setup-desktop-help'
-	Press '{ESC}' 3; Mark 'desktop: done'
+	Press '{ESC}' 3
+	# JAWS's own viewer, if the program's Escape didn't reach it.
+	$vv = [W.U]::FindWindow([NullString]::Value, 'Virtual Viewer'); if ($vv -ne [IntPtr]::Zero) { [W.U]::PostMessage($vv, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'closed the Virtual Viewer'; Start-Sleep 2 }
+	Mark 'desktop: done'
 
 	# CHROME, Google's own: INSTALL.md's keyboard steps.
 	$crs = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"
@@ -69,8 +72,10 @@ try {
 	$dl = "$env:USERPROFILE\Downloads"
 	Remove-Item "$dl\jawde*" -Recurse -Force -ErrorAction SilentlyContinue
 	$cr = Start-Process $crs -PassThru -ArgumentList '--user-data-dir=C:\crs', '--no-first-run', '--no-default-browser-check', '--start-maximized', '--remote-debugging-port=9224', 'about:blank'
-	Start-Sleep 6
-	$crWin = $null; foreach ($p in Get-Process chrome) { if ($p.MainWindowHandle -ne 0) { $crWin = $p } }
+	# A new profile's first window can take a while.
+	$crWin = $null; foreach ($i in 1..30) { $crWin = Get-Process chrome -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1; if ($crWin) { break }; Start-Sleep 1 }
+	if (!$crWin) { throw "no Google Chrome window (process exited: $($cr.HasExited))" }
+	Start-Sleep 3
 	Ready $crWin { $true } 'Google Chrome'
 	Mark 'chrome: 1 download'
 	Press '^l' 1; TypeText 'github.com/zpg6/jawde/releases/latest/download/jawde.zip'; Press '{ENTER}' 0
