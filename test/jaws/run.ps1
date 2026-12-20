@@ -83,7 +83,11 @@ if ($Only -notin 'install', 'setup') { TestScripts }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace W -Name U -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+// Windows lets a program take the foreground only just after it sent a key, or the runner's own console, which
+// now opens on top, keeps it. F24: no app or JAWS binds it, where Alt alone would open a menu.
+public static bool Front(IntPtr h) { keybd_event(0x87, 0, 0, UIntPtr.Zero); keybd_event(0x87, 0, 2, UIntPtr.Zero); return SetForegroundWindow(h); }
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -106,7 +110,7 @@ function Ready($p, [scriptblock]$pageOk, $what) {
 	foreach ($i in 1..40) {
 		Close-Popups
 		$p.Refresh()
-		[W.U]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+		[W.U]::Front($p.MainWindowHandle) | Out-Null
 		Start-Sleep 1
 		if ([W.U]::GetForegroundWindow() -ne $p.MainWindowHandle) { $why = 'another window is in front'; continue }
 		if (-not (& $pageOk)) { $why = 'no usable message box yet'; Start-Sleep 1; continue }
@@ -235,7 +239,7 @@ if ($Only -eq 'demo') {
 	# BEFORE: plain JAWS in a ten-message chat, the way she had to do it.
 	Mark 'before'
 	node test/jaws/cdp.mjs go 'http://127.0.0.1:8123/chat/k1?demo&speed=120'
-	[W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null
+	[W.U]::Front($crWin.MainWindowHandle) | Out-Null
 	Start-Sleep 8
 	Mark 'before: find the message box by tabbing'
 	# By its name: the page keeps a hidden copy of the box, also chat-input, and Tab lands in it too.
@@ -330,7 +334,7 @@ function Step($name, [scriptblock]$act) { Ready $crWin $chromeOk "Chrome $name";
 
 # A user reaches the page by switching to it, and JAWS reads it then. DevTools loaded it behind JAWS's back,
 # so the test switches away and back; otherwise JAWS takes the first key's focus change for the window change.
-function SwitchBack { [W.U]::SetForegroundWindow([W.U]::FindWindow('Shell_TrayWnd', $null)) | Out-Null; Start-Sleep 2; [W.U]::SetForegroundWindow($crWin.MainWindowHandle) | Out-Null; Start-Sleep 3 }
+function SwitchBack { [W.U]::Front([W.U]::FindWindow('Shell_TrayWnd', $null)) | Out-Null; Start-Sleep 2; [W.U]::Front($crWin.MainWindowHandle) | Out-Null; Start-Sleep 3 }
 # Chrome started on about:blank, so switching back lands in its address bar; F6 takes her into the page.
 Step 'open' { SwitchBack; if ((node test/jaws/cdp.mjs 'document.hasFocus()') -ne 'true') { [System.Windows.Forms.SendKeys]::SendWait('{F6}'); Start-Sleep 4 } }
 # Windows' Alt+Shift (its keyboard-language switch) swallows program-typed Alt+Shift keys, so they go to

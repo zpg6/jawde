@@ -105,7 +105,7 @@ try {
 	[S.K]::Win('E'); foreach ($i in 1..6) { if (& $exw) { break }; Start-Sleep 1 }
 	if (& $exw) { 'File Explorer: from Windows+E' } else { Start-Process explorer; 'File Explorer: started (Windows+E did not reach it)' }
 	Until $exw 'a File Explorer window' 15; Start-Sleep 2
-	$exh = [W.U]::FindWindow('CabinetWClass', [NullString]::Value); [W.U]::SetForegroundWindow($exh) | Out-Null; Start-Sleep 2
+	$exh = [W.U]::FindWindow('CabinetWClass', [NullString]::Value); [W.U]::Front($exh) | Out-Null; Start-Sleep 2
 	ToDownloads 'jawde' # Explorer hides .zip; nothing else here starts with jawde yet
 	Press '+{F10}' 2
 	# The menu's Extract All, by its name: its place in the menu differs between Windows versions.
