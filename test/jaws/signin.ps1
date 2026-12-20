@@ -5,12 +5,12 @@ $script:email = (Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).inp
 if ($email) { Write-Host "::add-mask::$email" }
 $script:codeFloor = [long](gh run list -w signin-code.yml -L 1 --json databaseId -q '.[0].databaseId')
 
-# The next code sent after this run started, decrypted, or a throw after ten minutes.
+# The next code sent after this run started, decrypted, or a throw after twenty minutes (inside JAWS demo mode's forty).
 function SigninCode($what) {
 	Write-Host "::notice::Waiting for the sign-in code or link for $what. Send it with: gh workflow run signin-code.yml -f code=<code or link>"
 	$rsa = [System.Security.Cryptography.RSA]::Create()
 	$rsa.ImportFromPem((Get-Content C:\signin-key.pem -Raw))
-	foreach ($i in 1..120) {
+	foreach ($i in 1..240) {
 		$r = gh run list -w signin-code.yml -L 5 --json databaseId,conclusion | ConvertFrom-Json |
 			Where-Object { $_.databaseId -gt $script:codeFloor -and $_.conclusion -eq 'success' } | Select-Object -Last 1
 		if ($r) {
@@ -24,7 +24,7 @@ function SigninCode($what) {
 		}
 		Start-Sleep 5
 	}
-	throw "no sign-in code for $what within ten minutes"
+	throw "no sign-in code for $what within twenty minutes"
 }
 
 # SendKeys reads + ^ % ~ ( ) { } [ ] as commands.
