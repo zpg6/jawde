@@ -8,7 +8,7 @@ JAWDE isn't in the Chrome Web Store yet, so Chrome loads it from a folder. It ta
 2. **Unzip.** Windows+E, Alt+D, type `%USERPROFILE%\Downloads`, Enter. Press J until JAWS says "jawde, Compressed (zipped) Folder". Press the Applications key (or Shift+F10), arrow to **Extract All**, Enter, and Enter again to extract into Downloads\jawde. A window opens on the new folder; Alt+F4 closes it. Keep this folder: Chrome runs JAWDE from it.
 3. **Extensions page.** In Chrome, Ctrl+L, type `chrome://extensions`, Enter.
 4. **Developer mode.** Tab until JAWS says "Developer mode". If it is off, press Space. Leave it on: turning it off turns JAWDE off too.
-5. **Load it.** Tab to "Load unpacked, button", Enter. In the folder dialog, Alt+D, type `%USERPROFILE%\Downloads`, Enter. Press J until JAWS says "jawde" (the folder, not the zip), then Tab to "Select Folder, button", Enter.
+5. **Load it.** Tab to "Load unpacked, button", Enter. In the folder dialog, Alt+D, type `%USERPROFILE%\Downloads\jawde`, Enter. Then Tab until JAWS says "Select Folder, button", and press Enter.
 6. **Check.** Open claude.ai and sign in, or press F5 if it was already open. The first time, JAWS says "JAWDE ready. Alt Shift H for help."
 
 ## Sighted helper

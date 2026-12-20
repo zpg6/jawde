@@ -123,8 +123,11 @@ try {
 	TabTo 'Developer mode'; Press ' ' 3
 	Mark 'chrome: 5 load unpacked'
 	TabTo 'Load unpacked'; Press '{ENTER}' 4
-	ToDownloads 'jawde'
-	TabTo 'Select Folder' 10; Press '{ENTER}' 5
+	# In the folder dialog focus stays in the address box after Enter, so a letter would go there: the guide
+	# has her type the folder itself, then Select Folder takes the folder the dialog is in.
+	Press '%d' 1; TypeText '%USERPROFILE%\Downloads\jawde'; Press '{ENTER}' 3
+	"after Enter: on '$(Focused)' [$(FocusType)]"
+	TabTo 'Select Folder' 12; Press '{ENTER}' 5
 	Shot 'setup-extensions'
 	Mark 'chrome: 6 check'
 	Press '^l' 1; TypeText 'claude.ai'; Press '{ENTER}' 12
@@ -157,6 +160,9 @@ Copy-Item C:\demo "$PWD\demo" -Recurse -Force
 Get-ChildItem "$PWD\demo" | Select-Object Name, Length
 if ((Get-Content "$Out\setup-where.txt" -Raw) -notmatch 'config: claude') { $fail += 'JAWS did not load the installed scripts for Claude' }
 if ((Get-Content "$Out\setup-keys.txt" -Raw) -match '= *(\r?\n|$)') { $fail += 'a key is not bound' }
-if (([regex]::Matches((Get-Content "$Out\setup-speech.txt" -Raw), 'JAWDE keys')).Count -lt 2) { $fail += "JAWS did not say 'JAWDE keys' in both apps" }
+# What JAWS said: the installer's last line, the desktop help's title, then in Chrome JAWDE's greeting and the
+# first key in its help (the list's title is the dialog's name, which JAWS doesn't repeat).
+$said = Get-Content "$Out\setup-speech.txt" -Raw
+foreach ($w in 'JAWDE is installed for JAWS', 'JAWDE keys, all Alt Shift', 'JAWDE ready', 'Alt Shift M: Go to the message box') { if ($said -notmatch [regex]::Escape($w)) { $fail += "JAWS did not say '$w'" } }
 if ($fail) { throw ($fail -join '; ') }
 'set up from the release: the one-line install and the extension zip both work, and JAWS says the help in both apps'
