@@ -100,7 +100,7 @@ $pop = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfil
 
 # JAWS's own windows that can take focus mid-run: the account prompt, the demo-mode notice, the wizard.
 $POPUPS = 'Account Sign In', 'JAWS Activation', 'JAWS Startup Wizard', 'Startup Wizard'
-function Close-Popups { foreach ($t in $POPUPS) { $h = [W.U]::FindWindow($null, $t); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; "closed JAWS window: $t"; Start-Sleep 1 } } }
+function Close-Popups { foreach ($t in $POPUPS) { $h = [W.U]::FindWindow([NullString]::Value, $t); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; "closed JAWS window: $t"; Start-Sleep 1 } } }
 function Ready($p, [scriptblock]$pageOk, $what) {
 	$why = ''
 	foreach ($i in 1..40) {

@@ -51,10 +51,10 @@ function Press($k) {
 			param($title, $ks)
 			Add-Type -Namespace L -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
 			$j = New-Object -ComObject FreedomSci.JawsApi
-			foreach ($i in 1..20) { if ([L.U]::FindWindow($null, $title) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
+			foreach ($i in 1..20) { if ([L.U]::FindWindow([NullString]::Value, $title) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
 			Start-Sleep 1
 			foreach ($k in $ks) { $r = $j.RunFunction("TypeKey(""$k"")"); "$k through JAWS: $r"; Start-Sleep 1 }
-			$h = [L.U]::FindWindow($null, $title)
+			$h = [L.U]::FindWindow([NullString]::Value, $title)
 			if ($h -ne [IntPtr]::Zero) { "$title still open; closing it"; [L.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
 		} -ArgumentList $Matches[2], $typed
 		$jaws.RunScript($bound[$Matches[1]]) | Out-Null
@@ -131,7 +131,7 @@ function Trial($app, $t, $w, $n) {
 	if ($hit) { foreach ($k in $w.fin) { $keys += Press $k; $heard += Said } }
 	$ok = $hit -and (-not $t.done -or (Page $t.done))
 	# The desktop's Projects list is JAWS's own dialog, heard by now.
-	if ($w.close -and $desk) { $h = [W.U]::FindWindow($null, 'Projects'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }; Start-Sleep 1 }
+	if ($w.close -and $desk) { $h = [W.U]::FindWindow([NullString]::Value, 'Projects'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }; Start-Sleep 1 }
 	$r = [ordered]@{ app = $app; task = $t.task; messages = $n; who = $w.who; way = $w.way; keys = $keys; ok = $ok; hit = $hit; capped = -not $hit -and !!$w.step
 		words = [regex]::Matches(($heard -join ' '), '[\p{L}\p{N}]+').Count; heard = $heard; start = $start }
 	"$app | $($t.task) | $n | $($w.way) | keys $keys | words $($r.words) | $(if ($ok) { 'arrived' } elseif ($hit) { 'arrived, not done' } else { 'never arrived' })" | Out-Host

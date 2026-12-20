@@ -46,7 +46,7 @@ try {
 	Mark 'desktop: Windows+R'
 	$since = Get-Date
 	# The same Run box either way; the log says which opened it.
-	$run = { [W.U]::FindWindow($null, 'Run') -ne [IntPtr]::Zero }
+	$run = { [W.U]::FindWindow([NullString]::Value, 'Run') -ne [IntPtr]::Zero }
 	[S.K]::Win('R'); foreach ($i in 1..5) { if (& $run) { break }; Start-Sleep 1 }
 	if (& $run) { 'Run box: from Windows+R' } else { (New-Object -ComObject Shell.Application).FileRun(); 'Run box: from the shell (Windows+R did not reach it)' }
 	Until $run 'the Run box' 10; Start-Sleep 2

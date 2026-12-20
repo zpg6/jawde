@@ -98,7 +98,7 @@ jobs:
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
           Start-Process "$env:JAWS_DIR\jfw.exe"
           # JAWS 2027 asks for a Vispero account sign-in on first start; it allows 30 days, so close it.
-          foreach ($i in 1..20) { $h = [W.U]::FindWindow($null, 'Account Sign In'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'closed the sign-in window'; break }; Start-Sleep 3 }
+          foreach ($i in 1..20) { $h = [W.U]::FindWindow([NullString]::Value, 'Account Sign In'); if ($h -ne [IntPtr]::Zero) { [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'closed the sign-in window'; break }; Start-Sleep 3 }
           Get-Process jfw | Select-Object Name, Id
 
       # The installer, as a user would run it; it compiles with JAWS's own compiler.
