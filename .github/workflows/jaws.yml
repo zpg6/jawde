@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), realapp (the real Claude desktop app, signed out), signin (sign the test account in, with a code sent by signin-code.yml), or install (the installer, as she would run it, on JAWS 2024 to 2027 with the real app open)'
+        description: 'all, chrome (the Chrome pass alone), demo (record the demo video), bench (keys and words to everyday places, plain JAWS against JAWDE), realapp (the real Claude desktop app, signed out), signin (sign the test account in, with a code sent by signin-code.yml), install (the installer, as she would run it, on JAWS 2024 to 2027 with the real app open), or setup (film both installs from the published release, as INSTALL.md has her do them)'
         type: choice
-        options: [all, chrome, demo, bench, realapp, signin, install]
+        options: [all, chrome, demo, bench, realapp, signin, install, setup]
         default: all
       email:
         description: "The test account's email, for signin. Masked; never in a screenshot."
@@ -58,7 +58,7 @@ jobs:
       # The demo records JAWS's voice through VB-CABLE, made the default device before JAWS starts:
       # whatever plays to "CABLE Input" comes back on "CABLE Output" (see audio-probe.yml).
       - name: VB-CABLE, for the demo's sound
-        if: inputs.only == 'demo'
+        if: inputs.only == 'demo' || inputs.only == 'setup'
         shell: pwsh
         run: |
           Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip -OutFile C:\vbcable.zip
@@ -103,7 +103,7 @@ jobs:
 
       # The installer, as a user would run it; it compiles with JAWS's own compiler.
       - name: Install and compile the Claude desktop scripts
-        if: inputs.only != 'install'
+        if: inputs.only != 'install' && inputs.only != 'setup'
         shell: cmd
         run: echo.| jaws\install.cmd
 
@@ -136,7 +136,7 @@ jobs:
           retention-days: 1
 
       - name: The real Claude desktop app
-        if: inputs.only == 'realapp' || inputs.only == 'signin' || inputs.only == 'install'
+        if: inputs.only == 'realapp' || inputs.only == 'signin' || inputs.only == 'install' || inputs.only == 'setup'
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
@@ -154,7 +154,7 @@ jobs:
           "chrome-path=$((Get-ChildItem "$env:LOCALAPPDATA\ms-playwright\chromium-*\chrome-win*\chrome.exe" | Select-Object -First 1).FullName)" >> $env:GITHUB_OUTPUT
 
       - name: ffmpeg, for the demo
-        if: inputs.only == 'demo'
+        if: inputs.only == 'demo' || inputs.only == 'setup'
         shell: pwsh
         run: choco install ffmpeg -y --no-progress
 

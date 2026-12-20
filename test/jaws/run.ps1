@@ -79,7 +79,7 @@ EndScript
 '@
 & "$JawsDir\scompile.exe" "$settings\claude.jss"
 }
-if ($Only -ne 'install') { TestScripts }
+if ($Only -notin 'install', 'setup') { TestScripts }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace W -Name U -MemberDefinition @'
@@ -145,6 +145,7 @@ if ($Only -eq 'signin') {
 	if (!$email) { $c = SigninCode 'the hand-off test'; "the code arrived intact: $($c -ceq 'TEST-123456')"; return }
 	. "$PSScriptRoot\realapp.ps1"; return
 }
+if ($Only -eq 'setup') { . "$PSScriptRoot\setup.ps1"; return }
 if ($Only -in 'realapp', 'install') { . "$PSScriptRoot\realapp.ps1"; return }
 if ($Only -eq 'bench') { . "$PSScriptRoot\bench.ps1"; return }
 

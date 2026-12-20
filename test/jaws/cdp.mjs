@@ -7,9 +7,10 @@
 //   node test/jaws/cdp.mjs "<expression>"  print the expression's value
 import { readFileSync } from 'node:fs';
 
-// CDP_PORT picks the browser: 9222 is Chromium; the demo's stand-in Claude.exe listens on 9223.
+// CDP_PORT picks the browser: 9222 is Chromium; the demo's stand-in Claude.exe listens on 9223; the setup film's
+// Google Chrome on 9224. CDP_MATCH picks the page by its url (default: the claude.ai stand-in).
 const pages = await (await fetch(`http://127.0.0.1:${process.env.CDP_PORT || 9222}/json`)).json();
-const page = pages.find((p) => p.type === 'page' && (process.argv[2] === 'open' || process.argv[2] === 'go' || p.url.includes('127.0.0.1:8123')));
+const page = pages.find((p) => p.type === 'page' && (process.argv[2] === 'open' || process.argv[2] === 'go' || p.url.includes(process.env.CDP_MATCH || '127.0.0.1:8123')));
 if (!page) { console.log(`no claude.ai page; open: ${pages.map((p) => `${p.type} ${p.url}`).join(', ')}`); process.exit(0); }
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 let id = 0;
