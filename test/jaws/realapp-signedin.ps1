@@ -1,19 +1,7 @@
 # The real Claude desktop app, signed in to the test account: every JAWDE key, checked against what JAWS said,
 # as on the stand-in. Dot-sourced by realapp.ps1. No screenshot is taken before the chat view is up.
-Press 'Get started'; Start-Sleep 8
-(FirstEdit).SetFocus(); Key (Literal $email)
-Press 'Continue with email'; Start-Sleep 10
-Save 'real-signin-sent' (Page)
-Save 'real-signin-sent-speech' (Dump)
-$code = SigninCode 'the Claude desktop app'
-if ($code -match '^https://claude\.ai/magic-link\b') {
-	# The emailed link: the app takes it as claude://claude.ai/magic-link…, as the link page would hand it over.
-	'signing in with the emailed link'
-	Start-Process ($code -replace '^https://', 'claude://')
-} else {
-	(FirstEdit).SetFocus(); Key (Literal $code); Key '{ENTER}'
-}
-Start-Sleep 20
+# signin-early.ps1 signed the app in before JAWS started; this run only checks that it still is.
+if (!(Test-Path C:\signed-in.txt)) { throw 'the app was not signed in before JAWS started (see early-signed-in)' }
 Save 'real-signed-in-tree' (Page)
 Save 'real-signed-in-speech' (Dump)
 Ready $main $deskOk 'the signed-in app'
