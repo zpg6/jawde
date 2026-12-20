@@ -31,9 +31,9 @@ function ToDownloads($want) {
 	if ((FocusType) -ne 'Edit') { throw "Alt+D didn't reach the address box (on '$(Focused)')" }
 	TypeText '%USERPROFILE%\Downloads'; Press '{ENTER}' 3
 	"after Enter: on '$(Focused)' [$(FocusType)]"
+	# J selects the file, not only focuses it, so the menu that follows is the file's own.
 	foreach ($i in 1..8) {
-		if ((Focused) -like "$want*") { break }
-		if ((FocusType) -in 'ListItem', 'DataItem', 'List') { Press 'j' 1 } else { Press '{TAB}' 1; "Tab: on '$(Focused)' [$(FocusType)]" }
+		if ((FocusType) -in 'ListItem', 'DataItem', 'List') { Press 'j' 1; if ((Focused) -like "$want*") { break } } else { Press '{TAB}' 1; "Tab: on '$(Focused)' [$(FocusType)]" }
 	}
 	if ((Focused) -notlike "$want*") { throw "never on '$want' (on '$(Focused)')" }
 	"on: $(Focused)"
