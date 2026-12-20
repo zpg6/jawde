@@ -27,8 +27,10 @@ function FocusType { try { $UIA::FocusedElement.Current.ControlType.Programmatic
 # INSTALL.md's way to a file in Downloads, in Explorer or a file dialog: Alt+D, the address, Enter, then its first
 # letter. Each move is checked and logged, so the guide can say where focus really goes.
 function ToDownloads($want) {
-	foreach ($i in 1..5) { Press '%d' 1; if ((FocusType) -eq 'Edit') { break } }
-	if ((FocusType) -ne 'Edit') { throw "Alt+D didn't reach the address box (on '$(Focused)')" }
+	# Explorer's address box says Edit; a file dialog's can say ComboBox.
+	foreach ($i in 1..5) { Press '%d' 1; if ((FocusType) -in 'Edit', 'ComboBox') { break } }
+	if ((FocusType) -notin 'Edit', 'ComboBox') { throw "Alt+D didn't reach the address box (on '$(Focused)' [$(FocusType)])" }
+	"Alt+D: on '$(Focused)' [$(FocusType)]"
 	TypeText '%USERPROFILE%\Downloads'; Press '{ENTER}' 3
 	"after Enter: on '$(Focused)' [$(FocusType)]"
 	# J selects the file, not only focuses it, so the menu that follows is the file's own.
