@@ -7,7 +7,8 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -Namespace S -Name K -MemberDefinition @'
 [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 // Windows plus a letter, which SendKeys can't type.
-public static void Win(char c) { keybd_event(0x5B, 0, 0, UIntPtr.Zero); keybd_event((byte)c, 0, 0, UIntPtr.Zero); keybd_event((byte)c, 0, 2, UIntPtr.Zero); keybd_event(0x5B, 0, 2, UIntPtr.Zero); }
+// The Windows key is an extended key: without that flag the shell never sees the chord.
+public static void Win(char c) { keybd_event(0x5B, 0x5B, 1, UIntPtr.Zero); keybd_event((byte)c, 0, 0, UIntPtr.Zero); keybd_event((byte)c, 0, 2, UIntPtr.Zero); keybd_event(0x5B, 0x5B, 3, UIntPtr.Zero); }
 '@
 New-Item -ItemType Directory -Force C:\demo | Out-Null
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "resolution unchanged: $_" }
@@ -44,7 +45,11 @@ try {
 	# DESKTOP. INSTALL.md step 1: Windows+R, the line, Enter.
 	Mark 'desktop: Windows+R'
 	$since = Get-Date
-	[S.K]::Win('R'); Until { [W.U]::FindWindow($null, 'Run') -ne [IntPtr]::Zero } 'the Run box' 10; Start-Sleep 2
+	# The same Run box either way; the log says which opened it.
+	$run = { [W.U]::FindWindow($null, 'Run') -ne [IntPtr]::Zero }
+	[S.K]::Win('R'); foreach ($i in 1..5) { if (& $run) { break }; Start-Sleep 1 }
+	if (& $run) { 'Run box: from Windows+R' } else { (New-Object -ComObject Shell.Application).FileRun(); 'Run box: from the shell (Windows+R did not reach it)' }
+	Until $run 'the Run box' 10; Start-Sleep 2
 	Mark 'desktop: the line'
 	TypeText 'powershell -ep bypass -c "irm https://github.com/zpg6/jawde/releases/latest/download/install.ps1 | iex"'
 	Start-Sleep 1; Mark 'desktop: Enter'; Press '{ENTER}' 0
@@ -72,7 +77,10 @@ try {
 	Until { (Test-Path "$dl\jawde.zip") -and !(Get-ChildItem "$dl\*.crdownload" -ErrorAction SilentlyContinue) } 'jawde.zip in Downloads' 90
 	Start-Sleep 3
 	Mark 'chrome: 2 unzip'
-	[S.K]::Win('E'); Start-Sleep 4
+	$exw = { Get-Process explorer | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1 }
+	[S.K]::Win('E'); foreach ($i in 1..6) { if (& $exw) { break }; Start-Sleep 1 }
+	if (& $exw) { 'File Explorer: from Windows+E' } else { Start-Process explorer; 'File Explorer: started (Windows+E did not reach it)' }
+	Until $exw 'a File Explorer window' 15; Start-Sleep 3
 	Press '%d' 1; TypeText '%USERPROFILE%\Downloads'; Press '{ENTER}' 3
 	Press 'j' 2; "on: $(Focused)"
 	Press '+{F10}' 2
@@ -111,6 +119,7 @@ try {
 # What it did, checked after the film: JAWS loads the installed scripts in Claude, all eight keys are bound,
 # and JAWS said Alt+Shift+H's help in both apps. The test-only scripts that read JAWS's history go in now,
 # after the filmed install, and a switch away and back reloads them.
+if ($fail) { Copy-Item C:\demo "$PWD\demo" -Recurse -Force; throw ($fail -join '; ') }
 TestScripts
 Ready $main { $true } 'Claude, for the checks'
 $np = Start-Process notepad -PassThru; Start-Sleep 4; Stop-Process $np.Id
