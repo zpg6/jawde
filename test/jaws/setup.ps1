@@ -77,7 +77,8 @@ try {
 	Until { (Test-Path "$dl\jawde.zip") -and !(Get-ChildItem "$dl\*.crdownload" -ErrorAction SilentlyContinue) } 'jawde.zip in Downloads' 90
 	Start-Sleep 3
 	Mark 'chrome: 2 unzip'
-	$exw = { Get-Process explorer | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1 }
+	# A File Explorer window by its class: the desktop shell is an explorer.exe with a window of its own.
+	$exw = { [W.U]::FindWindow('CabinetWClass', [NullString]::Value) -ne [IntPtr]::Zero }
 	[S.K]::Win('E'); foreach ($i in 1..6) { if (& $exw) { break }; Start-Sleep 1 }
 	if (& $exw) { 'File Explorer: from Windows+E' } else { Start-Process explorer; 'File Explorer: started (Windows+E did not reach it)' }
 	Until $exw 'a File Explorer window' 15; Start-Sleep 3
