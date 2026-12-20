@@ -23,6 +23,21 @@ function Press($k, $wait = 2) { [System.Windows.Forms.SendKeys]::SendWait($k); S
 # Tab until the focused control has this name, as she does by ear.
 function TabTo($name, $max = 40) { foreach ($i in 1..$max) { if ((Focused) -like $name) { return }; Press '{TAB}' 1 }; throw "never reached '$name' (on '$(Focused)')" }
 function Until([scriptblock]$ok, $what, $secs = 60) { foreach ($i in 1..$secs) { if (& $ok) { return }; Start-Sleep 1 }; throw "never: $what" }
+function FocusType { try { $UIA::FocusedElement.Current.ControlType.ProgrammaticName -replace 'ControlType\.' } catch { '' } }
+# INSTALL.md's way to a file in Downloads, in Explorer or a file dialog: Alt+D, the address, Enter, then its first
+# letter. Each move is checked and logged, so the guide can say where focus really goes.
+function ToDownloads($want) {
+	foreach ($i in 1..5) { Press '%d' 1; if ((FocusType) -eq 'Edit') { break } }
+	if ((FocusType) -ne 'Edit') { throw "Alt+D didn't reach the address box (on '$(Focused)')" }
+	TypeText '%USERPROFILE%\Downloads'; Press '{ENTER}' 3
+	"after Enter: on '$(Focused)' [$(FocusType)]"
+	foreach ($i in 1..8) {
+		if ((Focused) -like "$want*") { break }
+		if ((FocusType) -in 'ListItem', 'DataItem', 'List') { Press 'j' 1 } else { Press '{TAB}' 1; "Tab: on '$(Focused)' [$(FocusType)]" }
+	}
+	if ((Focused) -notlike "$want*") { throw "never on '$want' (on '$(Focused)')" }
+	"on: $(Focused)"
+}
 
 # The film starts with Claude open, signed out, as it is on a PC that has just installed it.
 $pkg = Get-AppxPackage | Where-Object Name -like '*Claude*' | Select-Object -First 1
@@ -86,9 +101,9 @@ try {
 	$exw = { [W.U]::FindWindow('CabinetWClass', [NullString]::Value) -ne [IntPtr]::Zero }
 	[S.K]::Win('E'); foreach ($i in 1..6) { if (& $exw) { break }; Start-Sleep 1 }
 	if (& $exw) { 'File Explorer: from Windows+E' } else { Start-Process explorer; 'File Explorer: started (Windows+E did not reach it)' }
-	Until $exw 'a File Explorer window' 15; Start-Sleep 3
-	Press '%d' 1; TypeText '%USERPROFILE%\Downloads'; Press '{ENTER}' 3
-	Press 'j' 2; "on: $(Focused)"
+	Until $exw 'a File Explorer window' 15; Start-Sleep 2
+	$exh = [W.U]::FindWindow('CabinetWClass', [NullString]::Value); [W.U]::SetForegroundWindow($exh) | Out-Null; Start-Sleep 2
+	ToDownloads 'jawde' # Explorer hides .zip; nothing else here starts with jawde yet
 	Press '+{F10}' 2
 	# The menu's Extract All, by its name: its place in the menu differs between Windows versions.
 	$x = $UIA::RootElement.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($UIA::NameProperty, 'Extract All...'))
@@ -105,8 +120,7 @@ try {
 	TabTo 'Developer mode'; Press ' ' 3
 	Mark 'chrome: 5 load unpacked'
 	TabTo 'Load unpacked'; Press '{ENTER}' 4
-	Press '%d' 1; TypeText '%USERPROFILE%\Downloads'; Press '{ENTER}' 3
-	Press 'j' 2; "on: $(Focused)"
+	ToDownloads 'jawde'
 	TabTo 'Select Folder' 10; Press '{ENTER}' 5
 	Shot 'setup-extensions'
 	Mark 'chrome: 6 check'
