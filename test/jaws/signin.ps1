@@ -7,7 +7,7 @@ $script:codeFloor = [long](gh run list -w signin-code.yml -L 1 --json databaseId
 
 # The next code sent after this run started, decrypted, or a throw after ten minutes.
 function SigninCode($what) {
-	Write-Host "::notice::Waiting for the sign-in code for $what. Send it with: gh workflow run signin-code.yml -f code=<code>"
+	Write-Host "::notice::Waiting for the sign-in code or link for $what. Send it with: gh workflow run signin-code.yml -f code=<code or link>"
 	$rsa = [System.Security.Cryptography.RSA]::Create()
 	$rsa.ImportFromPem((Get-Content C:\signin-key.pem -Raw))
 	foreach ($i in 1..120) {

@@ -6,7 +6,13 @@ Press 'Continue with email'; Start-Sleep 10
 Save 'real-signin-sent' (Page)
 Save 'real-signin-sent-speech' (Dump)
 $code = SigninCode 'the Claude desktop app'
-(FirstEdit).SetFocus(); Key (Literal $code); Key '{ENTER}'
+if ($code -match '^https://claude\.ai/magic-link\b') {
+	# The emailed link: the app takes it as claude://claude.ai/magic-link…, as the link page would hand it over.
+	'signing in with the emailed link'
+	Start-Process ($code -replace '^https://', 'claude://')
+} else {
+	(FirstEdit).SetFocus(); Key (Literal $code); Key '{ENTER}'
+}
 Start-Sleep 20
 Save 'real-signed-in-tree' (Page)
 Save 'real-signed-in-speech' (Dump)
